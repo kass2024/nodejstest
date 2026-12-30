@@ -1,13 +1,14 @@
 {
   "name": "nodejs-test",
   "version": "1.0.0",
-  "description": "Simple Node.js test app for BF16 AI deployment",
+  "description": "Pure Node.js test app (Express + SQLite) for BF16 AI deployment",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "migrate": "node scripts/migrate.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22.5"
   },
   "dependencies": {
     "express": "^4.21.2"

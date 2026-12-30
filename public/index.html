@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Node.js Test App</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="card">
+    <section id="login-view">
+      <h1>Sign in</h1>
+      <p class="muted">Default: <code>admin@example.com</code> / <code>Admin@12345</code></p>
+      <form id="login-form">
+        <label>Email
+          <input id="email" type="email" value="admin@example.com" required autocomplete="username">
+        </label>
+        <label>Password
+          <input id="password" type="password" value="Admin@12345" required autocomplete="current-password">
+        </label>
+        <button type="submit">Log in</button>
+        <p id="error" class="error" hidden></p>
+      </form>
+    </section>
+
+    <section id="dashboard-view" hidden>
+      <h1>Welcome, <span id="user-name"></span></h1>
+      <p class="muted"><span id="user-email"></span> · role: <span id="user-role"></span></p>
+      <p>Running on Node.js <span id="node-version"></span> with SQLite.</p>
+      <button id="logout" class="secondary">Log out</button>
+    </section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
