@@ -25,12 +25,16 @@ export async function api<T = any>(path: string, options: RequestInit & { json?:
   const headers: Record<string, string> = { ...(rest.headers as Record<string, string> | undefined) };
   if (json !== undefined) headers['Content-Type'] = 'application/json';
   if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
-  let res = await fetch(`${API_BASE}${path}`, { ...rest, headers, credentials: 'include', body: json !== undefined ? JSON.stringify(json) : rest.body });
+  const method = rest.method ?? (json !== undefined ? 'POST' : 'GET');
+  const requestBody = json !== undefined ? JSON.stringify(json) : rest.body;
+  const init: RequestInit = { ...rest, method, headers, credentials: 'include' };
+  if (requestBody !== undefined && method !== 'GET' && method !== 'HEAD') init.body = requestBody;
+  let res = await fetch(`${API_BASE}${path}`, init);
   if (res.status === 401 && retry !== false) {
     const ok = await refresh();
     if (ok) {
       headers['Authorization'] = `Bearer ${accessToken}`;
-      res = await fetch(`${API_BASE}${path}`, { ...rest, headers, credentials: 'include', body: json !== undefined ? JSON.stringify(json) : rest.body });
+      res = await fetch(`${API_BASE}${path}`, init);
     }
   }
   const text = await res.text();
