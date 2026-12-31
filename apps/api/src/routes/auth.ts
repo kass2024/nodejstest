@@ -1,11 +1,14 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { loginSchema, hasPermission, ROLE_PERMISSIONS, type Role } from '@parrot/shared';
 import { env } from '../config/env.js';
-import { insert, nowIso, one, run, update, id } from '../db/index.js';
+import { insert, nowIso, run, update, id } from '../db/index.js';
 import { ACCESS_COOKIE, REFRESH_COOKIE, audit, cookieOptions, findUserByEmail, getUserById, hashPassword, listUsers, revokeAllSessions, rotateRefreshToken, signAccessToken, storeRefreshToken, verifyPassword, type AuthedRequest } from '../services/auth.js';
 import { authenticate, requirePermission } from '../services/auth.js';
+import { mailEnabled, sendPasswordResetEmail } from '../services/mail.js';
+import { createResetLink, resetPasswordWithToken, RESET_TTL_MINUTES } from '../services/password-reset.js';
 
 export const authRouter = Router();
 
@@ -49,26 +52,42 @@ authRouter.post('/refresh', (req, res) => {
   res.json({ success: true, data: { user, accessToken: access } });
 });
 
-authRouter.post('/forgot-password', (req, res) => {
-  const email = String(req.body?.email ?? '').trim().toLowerCase();
-  const row = findUserByEmail(email);
-  let token: string | null = null;
-  if (row) {
-    token = id('rst');
-    insert('refresh_tokens', { id: id('rt'), user_id: String(row.id), token_hash: token, expires_at: new Date(Date.now() + 3600_000).toISOString(), revoked: 0, created_at: nowIso() });
+// Keyed by the email typed, not the IP: behind the proxy every visitor can share one IP.
+const forgotLimiter = rateLimit({
+  windowMs: 15 * 60_000, limit: 5, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: (req) => String(req.body?.email ?? '').trim().toLowerCase(),
+  handler: (_req, res) => { res.status(429).json({ success: false, error: { code: 'RATE_LIMITED', message: 'Too many reset requests for this email. Wait 15 minutes, then try again.', request_id: id('req') } }); },
+});
+
+authRouter.post('/forgot-password', forgotLimiter, (req, res) => {
+  const parsed = z.object({ email: z.string().trim().email() }).safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Enter a valid email address.', request_id: id('req') } }); return; }
+  // The answer is identical whether or not the account exists, and never contains the link.
+  res.json({ success: true, data: { emailEnabled: mailEnabled() } });
+
+  const row = findUserByEmail(parsed.data.email);
+  if (!row || !row.active) return;
+  const local = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(env.appUrl);
+  if (!mailEnabled() && !local) return;
+  const { link } = createResetLink(String(row.id));
+  audit(getUserById(String(row.id)), 'password_reset_requested', 'user', String(row.id));
+  if (mailEnabled()) {
+    sendPasswordResetEmail(String(row.email), String(row.name), link, RESET_TTL_MINUTES)
+      .catch((err) => console.error('[mail] password reset email failed:', err instanceof Error ? err.message : err));
+  } else {
+    console.log(`[password-reset] Email is not configured. Local link: ${link}`);
   }
-  res.json({ success: true, data: { message: 'If the account exists, a reset link has been prepared.', resetToken: token } });
 });
 
 authRouter.post('/reset-password', (req, res) => {
-  const token = String(req.body?.token ?? '');
-  const password = String(req.body?.password ?? '');
-  if (!token || password.length < 8) { res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'A token and a password of at least 8 characters are required.', request_id: id('req') } }); return; }
-  const row = one<{ user_id: string; expires_at: string; revoked: number }>('SELECT * FROM refresh_tokens WHERE token_hash = ?', token);
-  if (!row || row.revoked || new Date(row.expires_at) < new Date()) { res.status(400).json({ success: false, error: { code: 'INVALID_TOKEN', message: 'Reset token is invalid or expired.', request_id: id('req') } }); return; }
-  update('users', row.user_id, { password_hash: hashPassword(password), updated_at: nowIso() });
-  run('UPDATE refresh_tokens SET revoked = 1 WHERE token_hash = ?', token);
-  res.json({ success: true, data: { message: 'Password updated.' } });
+  const parsed = z.object({ token: z.string().min(1), password: z.string().min(8).max(200) }).safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Use a password of at least 8 characters.', request_id: id('req') } }); return; }
+  const userId = resetPasswordWithToken(parsed.data.token, parsed.data.password);
+  if (!userId) { res.status(400).json({ success: false, error: { code: 'INVALID_TOKEN', message: 'This reset link has expired or was already used. Request a new one.', request_id: id('req') } }); return; }
+  audit(getUserById(userId), 'password_reset_completed', 'user', userId);
+  res.clearCookie(REFRESH_COOKIE, { path: '/' });
+  res.clearCookie(ACCESS_COOKIE, { path: '/' });
+  res.json({ success: true, data: { ok: true } });
 });
 
 authRouter.get('/me', authenticate, (req: AuthedRequest, res) => {
@@ -104,4 +123,12 @@ usersRouter.post('/:id/revoke-sessions', authenticate, requirePermission('admin:
   revokeAllSessions(String(req.params.id));
   audit(req.user!, 'user_sessions_revoked', 'user', String(req.params.id));
   res.json({ success: true, data: { ok: true } });
+});
+usersRouter.post('/:id/reset-link', authenticate, requirePermission('admin:users'), (req: AuthedRequest, res) => {
+  const target = getUserById(String(req.params.id));
+  if (!target) { res.status(404).json({ success: false, error: { code: 'RESOURCE_NOT_FOUND', message: 'Active user not found.', request_id: id('req') } }); return; }
+  if (target.role === 'super_admin' && req.user!.role !== 'super_admin') { res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'Only a super administrator can reset this account.', request_id: id('req') } }); return; }
+  const data = createResetLink(target.id);
+  audit(req.user!, 'password_reset_link_created', 'user', target.id);
+  res.json({ success: true, data });
 });

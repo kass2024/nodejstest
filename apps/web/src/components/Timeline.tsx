@@ -3,50 +3,42 @@ import React from 'react';
 export interface TimelineItem { type: 'study' | 'work' | 'language_test'; label: string; start: string; end?: string | null; documented?: boolean }
 export interface TimelineGap { start: string; end: string; months: number; classification: string; note: string }
 
-function t(s: string) { return new Date(s).getTime(); }
+const time = (s: string) => new Date(s).getTime();
+const month = (v: number | string) => new Date(v).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+const TRACKS: [TimelineItem['type'], string][] = [['study', 'Study'], ['work', 'Work'], ['language_test', 'Language tests']];
 
 export function AcademicTimeline({ items, gaps, onSelectGap }: { items: TimelineItem[]; gaps: TimelineGap[]; onSelectGap?: (gap: TimelineGap) => void }) {
-  const all = [...items.map((i) => [t(i.start), i.end ? t(i.end) : t(i.start)]), ...gaps.map((g) => [t(g.start), t(g.end)])].flat();
-  const min = Math.min(...all, Date.now() - 10 * 365 * 86400000);
-  const max = Math.max(...all, Date.now());
-  const span = Math.max(1, max - min);
-  const pct = (v: number) => ((v - min) / span) * 100;
-  const tracks: TimelineItem['type'][] = ['study', 'work', 'language_test'];
-
+  const dates = [...items.flatMap((i) => [i.start, i.end ?? i.start]), ...gaps.flatMap((g) => [g.start, g.end])].map(time).filter(Number.isFinite);
+  if (!dates.length) return <p className="muted">No dated study, work or test records yet.</p>;
+  const min = Math.min(...dates);
+  const max = Math.max(...dates, min + 86400000);
+  const pct = (v: number) => ((v - min) / (max - min)) * 100;
+  const bar = (start: string, end?: string | null) => {
+    const left = Math.min(98, pct(time(start)));
+    return { left: `${left}%`, width: `${Math.max(2, (end ? pct(time(end)) : left) - left)}%` };
+  };
+  const row = (label: string, children: React.ReactNode) => (
+    <div key={label} className="grid items-center" style={{ gridTemplateColumns: '104px minmax(0, 1fr)' }}>
+      <div className="text-xs font-semibold muted">{label}</div>
+      <div className="relative" style={{ height: 40, borderBottom: '1px solid var(--line)' }}>{children}</div>
+    </div>
+  );
   return (
-    <div className="panel p-4">
-      <div className="relative" style={{ height: 150 }}>
-        {tracks.map((tr, idx) => (
-          <div key={tr} className="absolute left-0 right-0" style={{ top: idx * 46 }}>
-            <div className="text-xs muted" style={{ marginBottom: 4 }}>{tr.replace('_', ' ')}</div>
-            <div style={{ height: 1, background: 'var(--line)' }} />
-            {items.filter((i) => i.type === tr).map((i, k) => {
-              const s = pct(t(i.start)); const e = i.end ? pct(t(i.end)) : Math.min(100, s + 2);
-              return (
-                <div key={k} title={`${i.label} (${i.start}${i.end ? ' to ' + i.end : ''})`}
-                  className="absolute top-1 flex items-center px-1 text-xs overflow-hidden"
-                  style={{ left: `${s}%`, width: `${Math.max(1.5, e - s)}%`, height: 26, background: tr === 'study' ? 'var(--surface-sunk)' : tr === 'work' ? 'var(--ground)' : 'var(--ai-read-tint)', border: '1px solid var(--line)', borderRadius: 2 }}>
-                  {i.label}
-                </div>
-              );
-            })}
-          </div>
-        ))}
-        {gaps.map((g, k) => {
-          const s = pct(t(g.start)); const e = pct(t(g.end));
-          return (
-            <button key={k} onClick={() => onSelectGap?.(g)} title={`${g.note} (${g.months} months, ${g.classification})`}
-              className="absolute hatch text-xs border border-dashed border-[var(--missing)] px-1"
-              style={{ left: `${s}%`, width: `${Math.max(1.5, e - s)}%`, top: 96, height: 32 }}>
-              {g.months}m gap
-            </button>
-          );
-        })}
-      </div>
-      <div className="flex justify-between text-xs muted mt-1"><span>{new Date(min).toLocaleDateString()}</span><span>{new Date(max).toLocaleDateString()}</span></div>
+    <div>
+      <div className="overflow-x-auto"><div style={{ minWidth: 460 }}>
+        {TRACKS.map(([type, label]) => row(label, items.filter((i) => i.type === type && Number.isFinite(time(i.start))).map((i, k) => (
+          <div key={k} title={`${i.label}, ${month(i.start)}${i.end ? ` to ${month(i.end)}` : ''}`} className="absolute flex items-center px-2 text-xs font-document whitespace-nowrap overflow-hidden"
+            style={{ ...bar(i.start, i.end), top: 6, height: 28, background: type === 'study' ? 'var(--action)' : 'var(--surface-sunk)', color: type === 'study' ? 'var(--surface)' : 'var(--ink)', border: `1px solid ${type === 'study' ? 'var(--action)' : 'var(--ink-muted)'}` }}>{i.label}</div>
+        ))))}
+        {gaps.length > 0 && row('To explain', gaps.map((g, k) => (
+          <button key={k} onClick={() => onSelectGap?.(g)} title={g.note} className="absolute hatch text-xs px-1 whitespace-nowrap overflow-hidden"
+            style={{ ...bar(g.start, g.end), top: 6, height: 28, border: '1px dotted var(--missing)', color: 'var(--ink)' }}>{g.months} mo</button>
+        )))}
+        <div className="flex justify-between text-xs muted mt-1.5" style={{ marginLeft: 104 }}><span>{month(min)}</span><span>{month(max)}</span></div>
+      </div></div>
       {gaps.length > 0 && (
-        <ul className="mt-3 text-xs">
-          {gaps.map((g, i) => <li key={i}>{g.start} to {g.end} — {g.months} months — {g.classification}. {g.note}</li>)}
+        <ul className="mt-4 text-[13px] space-y-1.5 list-none p-0">
+          {gaps.map((g, i) => <li key={i}><strong>{month(g.start)} to {month(g.end)}</strong>, {g.months} months, {g.classification.replace(/_/g, ' ')}. <span className="muted">{g.note}</span></li>)}
         </ul>
       )}
     </div>

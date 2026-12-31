@@ -47,7 +47,7 @@ The MIS holds no admission requirements. Seed adds 10 sample enrichments for rea
 
 ## D7. Design tokens and fonts
 
-Tokens in `apps/web/src/index.css` exactly as the specification table. Archivo and Source Serif 4 are referenced with system fallbacks; self-hosted font files are not yet bundled (known limitation). `/design` gallery shows every signature component in all states and both themes.
+Tokens in `apps/web/src/index.css` exactly as the specification table. Archivo and Source Serif 4 are self-hosted through `@fontsource-variable` packages. `/design` gallery shows every signature component in all states and both themes.
 
 ## D8. Report PDF
 
@@ -64,3 +64,7 @@ Local XAMPP MIS uses a self-signed certificate on `https://localhost/...`; `.env
 ## D11. Deployment
 
 Docker Compose runs `api` (Node) + `web` (Nginx serving the built SPA and proxying `/api` to the API) with SQLite on a persistent volume. The MIS remains on its own server and is called over HTTPS via `MIS_API_BASE_URL`. `docker-compose.production.yml` adds resource limits, restart policies and health checks. PostgreSQL/Redis/ClamAV containers can be added when required.
+
+## D12. Password reset
+
+Reset links hold a random 256-bit token; only its SHA-256 hash is stored (`password_reset_tokens`). A link works once, expires after 60 minutes, and cancels earlier links. Changing the password ends every session. `/auth/forgot-password` gives the same answer for every email and never returns the link. The link is built from `APP_URL`, never from the request host, with the token in the URL fragment so it stays out of server logs. Without SMTP, an administrator creates a link in User Management; only a super administrator can do so for another super administrator. On a local `APP_URL` the link is also printed in the API console.

@@ -104,3 +104,7 @@ Deploy marker: fetch fix 0e0fbab.
 Primary flow: New assessment ? pick MIS student ? upload documents ? **Analyse & propose programs**.
 
 `POST /api/v1/assessments/:id/analyse` runs one call: reads any uploaded documents that are not extracted yet (Gemini), builds the academic profile deterministically (the grading rule is auto-detected from the transcript's reported GPA scale / grading legend when the counsellor has not chosen one), evaluates every active program in the MIS cache, ranks by eligibility then preference match, has Gemini explain each recommendation (without changing any eligibility status) and writes a plain-language summary. The Results page opens on "What to study" grouped by eligibility.
+
+## Password reset email
+
+Set `SMTP_HOST`, `SMTP_PORT` (465 for TLS, otherwise 587), `SMTP_USER`, `SMTP_PASSWORD` and `SMTP_FROM`, and make sure `APP_URL` is the public address, because reset links are built from it. Without SMTP the sign-in page tells people to ask an administrator, who can create a link under Govern, User Management.

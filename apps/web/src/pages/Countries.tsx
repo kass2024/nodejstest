@@ -1,39 +1,28 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { EvidenceBadge } from '../components/EvidenceThread';
 import { api } from '../lib/api';
-import { Panel, Loading } from '../components/ui';
+import { Panel, Empty, ErrorBox, Loading, Table } from '../components/ui';
+
+interface CountryRow { country_code: string | null; country: string | null; universities: number; programs: number; tuition_known: number }
 
 export default function Countries() {
-  const unis = useQuery({ queryKey: ['unis-all'], queryFn: () => api<any[]>('/mis/universities?search=') });
-  const progs = useQuery({ queryKey: ['progs-all'], queryFn: () => api<any[]>('/mis/programs?limit=200') });
-  const rows = useMemo(() => {
-    const map = new Map<string, { country: string; universities: number; programs: number; tuitionKnown: number }>();
-    for (const u of unis.data ?? []) {
-      const code = u.country_code ?? 'UNKNOWN';
-      const cur = map.get(code) ?? { country: u.country ?? code, universities: 0, programs: 0, tuitionKnown: 0 };
-      cur.universities++; map.set(code, cur);
-    }
-    for (const p of progs.data ?? []) {
-      const code = p.country_code ?? 'UNKNOWN';
-      const cur = map.get(code) ?? { country: p.country ?? code, universities: 0, programs: 0, tuitionKnown: 0 };
-      cur.programs++; if (p.tuition_fee != null) cur.tuitionKnown++; map.set(code, cur);
-    }
-    return Array.from(map.entries()).map(([code, v]) => ({ code, ...v })).sort((a, b) => b.universities - a.universities);
-  }, [unis.data, progs.data]);
-
+  const countries = useQuery({ queryKey: ['mis-countries'], queryFn: () => api<CountryRow[]>('/mis/countries') });
+  const missing = <EvidenceBadge state="missing" label="Missing" />;
   return (
-    <Panel title="Country comparison">
-      <p className="text-xs muted mb-3">Values come from the MIS cache and verified enrichment. Empty values are marked missing, never estimated. Academic and immigration eligibility are kept separate.</p>
-      {unis.isLoading ? <Loading /> : (
-        <table className="ledger">
-          <thead><tr><th>Country</th><th>Universities in MIS</th><th>Programs (sample of 200)</th><th>Tuition recorded</th><th>Verified tuition</th><th>Immigration / work info</th></tr></thead>
+    <Panel>
+      {countries.isLoading ? <Loading rows={6} /> : countries.isError ? <ErrorBox message={(countries.error as Error).message} /> : !countries.data?.length ? <Empty title="No countries yet. Synchronize the MIS catalogue first." /> : (
+        <Table>
+          <thead><tr><th>Country</th><th>Universities</th><th>Active programs</th><th>Programs with tuition</th><th>Immigration and work</th></tr></thead>
           <tbody>
-            {rows.map((r) => (
-              <tr key={r.code}><td>{r.country}</td><td>{r.universities}</td><td>{r.programs}</td><td>{r.tuitionKnown > 0 ? `${r.tuitionKnown} programs` : 'Missing'}</td><td>{r.tuitionKnown > 0 ? 'From MIS records' : 'Missing'}</td><td>Missing (official government source not yet verified)</td></tr>
+            {countries.data.map((r) => (
+              <tr key={r.country_code ?? r.country ?? 'none'}><td className="font-semibold">{r.country ?? r.country_code ?? 'Country not recorded'}</td><td>{r.universities.toLocaleString()}</td><td>{r.programs.toLocaleString()}</td>
+                <td>{r.tuition_known > 0 ? r.tuition_known.toLocaleString() : missing}</td><td>{missing}</td></tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
+      <p className="text-xs muted mt-3">Academic and immigration eligibility are separate. Immigration information needs a current official government source.</p>
     </Panel>
   );
 }

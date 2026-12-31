@@ -26,7 +26,7 @@ export default function Design() {
           <button className="btn btn-ghost" onClick={() => document.documentElement.setAttribute('data-theme', document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark')}>Toggle theme</button>
         </div>
       </div>
-      <section className="panel p-4">
+      <section className="panel p-5">
         <h2>Evidence states</h2>
         <div className="flex gap-3 mt-3 flex-wrap">
           <EvidenceBadge state="verified" label="Verified" /><EvidenceBadge state="ai_read" label="To check" />
@@ -34,19 +34,19 @@ export default function Design() {
         </div>
         <p className="text-xs muted mt-2">Never colour alone: line, icon and label each identify the state.</p>
       </section>
-      <section className="panel p-4">
-        <h2>Plume — 96 px and 24 px</h2>
-        <div className="flex items-center gap-6 mt-3"><Plume feathers={STATES} size={96} interactive /><Plume feathers={STATES} size={24} /></div>
+      <section className="panel p-5">
+        <h2>Plume, large and table size</h2>
+        <div className="flex items-center gap-6 mt-3"><Plume feathers={STATES} size={220} interactive /><Plume feathers={STATES} size={48} /></div>
       </section>
-      <section className="panel p-4">
+      <section className="panel p-5">
         <h2>Grade Ribbon</h2>
         <GradeRibbon courses={[{ title: 'Math', mark: 82, credits: 3, semester: 'Sem 1' }, { title: 'Physics', mark: 55, credits: 3, semester: 'Sem 1' }, { title: 'CS', mark: 91, credits: 4, semester: 'Sem 2' }, { title: 'Stats', mark: 38, credits: 3, semester: 'Sem 2', failed: true }]} />
       </section>
-      <section className="panel p-4">
+      <section className="panel p-5">
         <h2>Academic Timeline</h2>
         <AcademicTimeline items={[{ type: 'study', label: "Bachelor's", start: '2019-09-01', end: '2023-06-30', documented: true }, { type: 'work', label: 'Internship', start: '2024-01-01', end: '2024-06-30', documented: true }]} gaps={[{ start: '2023-07-01', end: '2024-01-01', months: 6, classification: 'undocumented', note: 'Gap between study and work.' }]} />
       </section>
-      <section className="panel p-4">
+      <section className="panel p-5">
         <h2>Requirement Ledger</h2>
         <RequirementLedger results={[
           { requirement: { key: 'minimum_gpa', label: 'Minimum GPA 3.0/4.0', mandatory: true, operator: 'gte', value: 3.0 }, studentValue: 3.2, met: true, state: 'verified' },
@@ -54,12 +54,12 @@ export default function Design() {
           { requirement: { key: 'work_experience_months', label: 'Work experience (preferred)', mandatory: false, operator: 'gte', value: 12 }, studentValue: null, met: null, state: 'missing' },
         ]} preferenceBreakdown={[{ component: 'academicRelevance', weight: 0.3, score: 1, note: 'Field comparison' }]} preferenceScore={0.72} />
       </section>
-      <section className="panel p-4">
+      <section className="panel p-5">
         <h2>Flight Map</h2>
-        <FlightMap origin={{ code: 'KE', x: 250, y: 155 }} routes={[
-          { countryCode: 'CA', country: 'Canada', count: 12, bestEligibility: 'meets_verified_requirements', x: 115, y: 70 },
-          { countryCode: 'GB', country: 'United Kingdom', count: 5, bestEligibility: 'potentially_eligible', x: 225, y: 85 },
-          { countryCode: 'AU', country: 'Australia', count: 3, bestEligibility: 'insufficient_information', x: 395, y: 170 },
+        <FlightMap origin="KE" routes={[
+          { countryCode: 'CA', country: 'Canada', count: 12, bestEligibility: 'meets_verified_requirements' },
+          { countryCode: 'GB', country: 'United Kingdom', count: 5, bestEligibility: 'potentially_eligible' },
+          { countryCode: 'AU', country: 'Australia', count: 3, bestEligibility: 'insufficient_information' },
         ]} />
       </section>
     </div>

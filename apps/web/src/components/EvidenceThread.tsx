@@ -1,5 +1,6 @@
 import React from 'react';
-import type { EvidenceState } from '../lib/types';
+import { ArrowLeftRight, Check, CircleDot, Clock, Eye, Square, UserRound, type LucideIcon } from 'lucide-react';
+import { ELIGIBILITY_LABEL, type Eligibility, type EvidenceState } from '../lib/types';
 
 const COLORS: Record<EvidenceState, string> = {
   verified: 'var(--verified)', ai_read: 'var(--ai-read)', conflict: 'var(--conflict)',
@@ -21,12 +22,29 @@ export function EvidenceThread({ from, to, state, label }: { from: { x: number; 
   );
 }
 
+const BADGE: Record<EvidenceState, { cls: string; icon: LucideIcon }> = {
+  verified: { cls: 'state-verified', icon: Check }, ai_read: { cls: 'state-ai', icon: Eye },
+  conflict: { cls: 'state-conflict', icon: ArrowLeftRight }, missing: { cls: 'state-missing', icon: Square },
+  stale: { cls: 'state-stale', icon: Clock },
+};
+
 export function EvidenceBadge({ state, label }: { state: EvidenceState; label: string }) {
-  const icon = state === 'verified' ? '✓' : state === 'ai_read' ? '◉' : state === 'conflict' ? '⇄' : state === 'missing' ? '□' : '◷';
-  const cls = state === 'verified' ? 'state-verified' : state === 'ai_read' ? 'state-ai' : state === 'conflict' ? 'state-conflict' : 'state-missing';
-  return (
-    <span className={`inline-flex items-center gap-1 border px-1.5 py-0.5 text-xs ${cls}`} title={label}>
-      <span aria-hidden="true">{icon}</span><span>{label}</span>
-    </span>
-  );
+  const { cls, icon: Icon } = BADGE[state];
+  return <span className={`evidence ${cls}`}><Icon size={12} strokeWidth={2.4} aria-hidden="true" />{label}</span>;
+}
+
+/** Unsettled results use ink, not an evidence colour. */
+export function EligibilityBadge({ value }: { value: Eligibility }) {
+  const label = ELIGIBILITY_LABEL[value] ?? value;
+  if (value === 'meets_verified_requirements') return <EvidenceBadge state="verified" label={label} />;
+  if (value === 'requirements_not_met') return <EvidenceBadge state="conflict" label={label} />;
+  if (value === 'potentially_eligible' || value === 'conditionally_eligible') return <span className="evidence state-open"><CircleDot size={12} strokeWidth={2.4} aria-hidden="true" />{label}</span>;
+  if (value === 'manual_assessment_required') return <span className="evidence state-missing"><UserRound size={12} strokeWidth={2.4} aria-hidden="true" />{label}</span>;
+  return <EvidenceBadge state="missing" label={label} />;
+}
+
+export function StatusBadge({ status }: { status: string }) {
+  if (status === 'approved') return <EvidenceBadge state="verified" label="Approved" />;
+  const label = status.replace(/_/g, ' ');
+  return <span className="evidence state-open"><CircleDot size={12} strokeWidth={2.4} aria-hidden="true" />{label.charAt(0).toUpperCase() + label.slice(1)}</span>;
 }

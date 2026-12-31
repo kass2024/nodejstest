@@ -54,6 +54,11 @@ export const env = {
   storageProvider: process.env.STORAGE_PROVIDER || 'local',
   localStoragePath: process.env.LOCAL_STORAGE_PATH || path.resolve(process.cwd(), 'storage'),
   corsAllowedOrigins: (process.env.CORS_ALLOWED_ORIGINS || 'https://uniconnectadvisor.com,http://localhost:5173,http://localhost:4000').split(',').map((s) => s.trim()),
+  smtpHost: process.env.SMTP_HOST || '',
+  smtpPort: Number(process.env.SMTP_PORT || 587),
+  smtpUser: process.env.SMTP_USER || '',
+  smtpPassword: process.env.SMTP_PASSWORD || '',
+  smtpFrom: process.env.SMTP_FROM || '',
   logLevel: process.env.LOG_LEVEL || 'info',
   enablePublicRegistration: (process.env.ENABLE_PUBLIC_REGISTRATION || 'false') === 'true',
 };

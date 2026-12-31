@@ -35,6 +35,15 @@ describe('api', () => {
     expect(Array.isArray(res.body.data)).toBe(true);
   });
 
+  it('counts every active program per country', async () => {
+    const res = await request(app).get('/api/v1/mis/countries').set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    const total = res.body.data.reduce((sum: number, c: { programs: number }) => sum + c.programs, 0);
+    const names = res.body.data.map((c: { country_code: string | null; country: string | null }) => c.country_code ?? c.country);
+    expect(new Set(names).size).toBe(names.length);
+    expect(total).toBe((getDb().prepare('SELECT COUNT(*) AS n FROM mis_program_cache WHERE active = 1').get() as { n: number }).n);
+  });
+
   it('returns analytics', async () => {
     const res = await request(app).get('/api/v1/admin/analytics').set('Authorization', `Bearer ${token}`);
     expect(res.status).toBe(200);

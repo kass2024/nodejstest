@@ -14,9 +14,25 @@ const STROKE: Record<EvidenceState, string> = {
   missing: 'var(--missing)', stale: 'var(--ink-muted)',
 };
 
+const WIDTH = 17;
+function edge(t: number) { return WIDTH * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.72)), 0.8); }
+
+/** Rounded vane narrowing to the quill. Width stays constant so short feathers read as short, not small. */
 function featherPath(len: number): string {
   const L = 100 * len;
-  return `M 0 0 C ${-18 * len} ${-L * 0.35}, ${-16 * len} ${-L * 0.78}, 0 ${-L} C ${16 * len} ${-L * 0.78}, ${18 * len} ${-L * 0.35}, 0 0 Z`;
+  const steps = Array.from({ length: 21 }, (_, i) => i / 20);
+  const side = (s: number, list: number[]) => list.map((t) => `${(s * edge(t)).toFixed(1)} ${(-t * L).toFixed(1)}`).join('L');
+  return `M${side(-1, steps)}L${side(1, [...steps].reverse())}Z`;
+}
+
+function barbPath(len: number): string {
+  const L = 100 * len;
+  let d = '';
+  for (let t = 0.18; t < 0.88; t += 0.07 / Math.max(0.4, len)) {
+    const tip = Math.min(0.98, t + 0.12);
+    for (const s of [-1, 1]) d += `M0 ${(-t * L).toFixed(1)}L${(s * edge(tip)).toFixed(1)} ${(-tip * L).toFixed(1)}`;
+  }
+  return d;
 }
 
 export function Plume({
@@ -30,12 +46,13 @@ export function Plume({
 }) {
   const uid = useId().replace(/:/g, '');
   const [hover, setHover] = useState<number | null>(null);
+  const small = size <= 56;
   const angles = feathers.map((_, i) => -78 + i * (156 / Math.max(1, feathers.length - 1)));
 
   return (
-    <div style={{ width: size, height: size }} className="relative inline-block">
-      <svg viewBox="-110 -115 220 130" width={size} height={size} role="img" aria-label="Assessment Plume: completeness and verification of the file, not student quality or admission chance.">
-        <title>Plume — file completeness and verification</title>
+    <div style={{ width: size }} className="relative inline-block shrink-0 align-middle">
+      <svg viewBox="-108 -106 216 126" width={size} height={size * 0.583} className="block" role="img" aria-label="Assessment Plume: completeness and verification of the file, not student quality or admission chance.">
+        <title>Plume: file completeness and verification</title>
         <desc>{feathers.map((f) => `${f.name}: ${f.detail}`).join('; ')}</desc>
         {feathers.map((f, i) => {
           const id = `${uid}-f${i}`;
@@ -57,23 +74,24 @@ export function Plume({
                 <clipPath id={id}><path d={p} /></clipPath>
               </defs>
               <path d={p} fill={f.state === 'missing' ? 'var(--missing-tint)' : 'transparent'} />
-              <rect x={-30} y={-100 * len * f.fill} width={60} height={100 * len * f.fill} fill={stroke} opacity={f.state === 'verified' ? 0.85 : 0.35} clipPath={`url(#${id})`} />
-              <path d={p} fill="none" stroke={stroke} strokeWidth={1.6} strokeDasharray={dash} />
+              <rect x={-30} y={-100 * len * f.fill} width={60} height={100 * len * f.fill} fill={stroke} opacity={f.state === 'verified' ? (small ? 0.9 : 0.45) : 0.26} clipPath={`url(#${id})`} />
+              <path d={p} fill="none" stroke={stroke} strokeWidth={small ? 3 : 1.5} strokeDasharray={small && dash ? (f.state === 'missing' ? '3 7' : '9 6') : dash} />
+              {!small && <path d={barbPath(len)} fill="none" stroke={stroke} strokeWidth={0.7} opacity={f.state === 'missing' ? 0.25 : 0.55} />}
               {f.state === 'conflict' && <path d={p} fill="none" stroke={stroke} strokeWidth={3.2} strokeDasharray="1 3" />}
-              <line x1={0} y1={0} x2={0} y2={-100 * len} stroke={stroke} strokeWidth={0.8} opacity={0.7} />
+              <line x1={0} y1={0} x2={0} y2={-100 * len} stroke={stroke} strokeWidth={small ? 2 : 1.1} />
             </g>
           );
         })}
-        <circle cx={0} cy={0} r={4} fill="var(--ink)" />
+        <circle cx={0} cy={0} r={small ? 6 : 4} fill="var(--ink)" />
       </svg>
       {hover !== null && (
-        <div className="absolute z-20 left-1/2 -translate-x-1/2 top-full mt-1 panel px-2 py-1 text-xs whitespace-nowrap" role="status">
+        <div className="absolute z-20 left-1/2 -translate-x-1/2 top-full mt-1 panel px-2.5 py-1.5 text-xs whitespace-nowrap" style={{ boxShadow: 'var(--float)' }} role="status">
           <strong>{feathers[hover].name}</strong>: {feathers[hover].detail}
         </div>
       )}
       {showLabels && (
         <ul className="mt-2 text-xs muted">
-          {feathers.map((f) => <li key={f.name}>{f.name} — {f.detail}</li>)}
+          {feathers.map((f) => <li key={f.name}>{f.name}: {f.detail}</li>)}
         </ul>
       )}
     </div>

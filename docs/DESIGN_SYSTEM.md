@@ -52,7 +52,7 @@ Never rely on colour alone.
 
 - Interface: Archivo (fallbacks system-ui). Document voice: Source Serif 4 (`.font-document`), used for text quoted from student documents and extracted values.
 - Scale: 12, 13, 14 (base), 16, 20, 26, 36 px. Tabular figures globally (`font-variant-numeric: tabular-nums`).
-- Fonts are not yet self-hosted; fallback stacks apply. Bundling subset woff2 files is a Phase 8 task.
+- Fonts are self-hosted variable files bundled by Vite (`@fontsource-variable/*`). Archivo uses its width axis: wide for headings, normal for text.
 
 ## Shape, spacing, density
 

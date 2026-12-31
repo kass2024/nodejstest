@@ -20,8 +20,8 @@ export default {
         'missing-tint': 'var(--missing-tint)',
       },
       fontFamily: {
-        sans: ['Archivo', 'system-ui', 'sans-serif'],
-        serif: ['"Source Serif 4"', 'Georgia', 'serif'],
+        sans: ['"Archivo Variable"', 'system-ui', 'sans-serif'],
+        serif: ['"Source Serif 4 Variable"', 'Georgia', 'serif'],
       },
       borderRadius: { field: '2px', dialog: '6px' },
     },

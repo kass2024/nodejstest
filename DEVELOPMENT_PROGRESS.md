@@ -78,5 +78,5 @@ Seeded: 3 users, 10 grading rules, 7 settings, 10 sample requirement enrichments
 - Docker not installed locally → run `docker compose build` and the end-to-end smoke test on a machine with Docker before live deployment.
 - Live cPanel MIS needs `api/v1` files and a new token (requires authorisation).
 - Replace sample enrichments with verified official requirements.
-- Add Playwright + axe + visual snapshots; self-host fonts; add CSRF token; add malware scan/S3 for production.
+- Add Playwright + axe + visual snapshots; add CSRF token; add malware scan/S3 for production.
 - PostgreSQL/pgvector/Redis/BullMQ migration path documented in `docs/DECISIONS.md`.

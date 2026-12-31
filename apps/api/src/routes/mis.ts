@@ -68,6 +68,16 @@ misRouter.get('/universities/:id/programs', authenticate, requirePermission('stu
   res.json({ success: true, data: rows });
 });
 
+misRouter.get('/countries', authenticate, requirePermission('students:read'), (_req, res) => {
+  const rows = all<Record<string, unknown>>(
+    `SELECT country_code, MAX(country) AS country, SUM(universities) AS universities, SUM(programs) AS programs, SUM(tuition_known) AS tuition_known FROM (
+       SELECT country_code, country, 1 AS universities, 0 AS programs, 0 AS tuition_known FROM mis_university_cache
+       UNION ALL
+       SELECT country_code, country, 0, 1, CASE WHEN tuition_fee IS NULL THEN 0 ELSE 1 END FROM mis_program_cache WHERE active = 1
+     ) GROUP BY COALESCE(country_code, country) ORDER BY programs DESC, universities DESC`);
+  res.json({ success: true, data: rows, meta: { source: 'cache', count: rows.length } });
+});
+
 misRouter.get('/programs', authenticate, requirePermission('students:read'), (req, res) => {
   const q = String(req.query.search ?? '').trim();
   const country = String(req.query.country ?? '').trim();

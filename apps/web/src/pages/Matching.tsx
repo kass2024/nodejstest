@@ -1,21 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useParams, Link } from 'react-router-dom';
+import { Search, X } from 'lucide-react';
 import { api } from '../lib/api';
-import { Panel, Loading, Empty, ErrorBox } from '../components/ui';
-import { FlightMap, type Route } from '../components/FlightMap';
+import { Panel, Loading, Empty, ErrorBox, Table } from '../components/ui';
+import { EligibilityBadge } from '../components/EvidenceThread';
+import { countryCodeOf, FlightMap, type Route } from '../components/FlightMap';
 import { RequirementLedger } from '../components/RequirementLedger';
 import { ELIGIBILITY_LABEL, type MatchResult } from '../lib/types';
-
-const COORDS: Record<string, { x: number; y: number }> = {
-  CA: { x: 115, y: 70 }, US: { x: 125, y: 95 }, GB: { x: 225, y: 85 }, IE: { x: 215, y: 90 },
-  DE: { x: 240, y: 90 }, FR: { x: 232, y: 100 }, BE: { x: 235, y: 95 }, NL: { x: 238, y: 88 },
-  FI: { x: 265, y: 70 }, SE: { x: 255, y: 70 }, AU: { x: 395, y: 170 }, NZ: { x: 430, y: 185 },
-  CN: { x: 350, y: 100 }, IN: { x: 320, y: 125 }, KE: { x: 250, y: 155 }, RW: { x: 245, y: 160 },
-  UG: { x: 250, y: 155 }, TZ: { x: 255, y: 165 }, NG: { x: 230, y: 145 }, GH: { x: 225, y: 150 },
-  ZA: { x: 250, y: 190 }, PK: { x: 310, y: 115 }, BD: { x: 340, y: 125 }, ET: { x: 265, y: 150 },
-  CD: { x: 240, y: 165 }, BI: { x: 248, y: 160 },
-};
 
 export default function Matching({ assessmentMode = false }: { assessmentMode?: boolean }) {
   const { id } = useParams();
@@ -31,10 +23,12 @@ export default function Matching({ assessmentMode = false }: { assessmentMode?: 
   });
   const assessment = useQuery({ queryKey: ['assessment', id], queryFn: () => api<any>(`/assessments/${id}`), enabled: assessmentMode && !!id });
   const explorer = useQuery({
-    queryKey: ['explorer-programs'],
-    queryFn: () => api<any[]>('/mis/programs?limit=200'),
+    queryKey: ['explorer-programs', country, search],
+    queryFn: () => api<any[]>(`/mis/programs?limit=60&country=${encodeURIComponent(country ?? '')}&search=${encodeURIComponent(search)}`),
     enabled: !assessmentMode,
+    placeholderData: keepPreviousData,
   });
+  const totals = useQuery({ queryKey: ['mis-countries'], queryFn: () => api<any[]>('/mis/countries'), enabled: !assessmentMode });
 
   const list: MatchResult[] = useMemo(() => {
     if (assessmentMode) return matches.data ?? [];
@@ -49,6 +43,7 @@ export default function Matching({ assessmentMode = false }: { assessmentMode?: 
 
   const filtered = list.filter((m) => (!country || m.countryCode === country) && (!search || `${m.universityName} ${m.programName}`.toLowerCase().includes(search.toLowerCase())));
   const countries = useMemo(() => {
+    if (!assessmentMode) return (totals.data ?? []).filter((c) => c.programs > 0 && c.country_code).map((c) => ({ code: String(c.country_code), country: String(c.country ?? c.country_code), count: Number(c.programs), best: 'manual_assessment_required' as const }));
     const map = new Map<string, { country: string; count: number; best: MatchResult['eligibility'] }>();
     const order = ['meets_verified_requirements', 'potentially_eligible', 'conditionally_eligible', 'manual_assessment_required', 'insufficient_information', 'requirements_not_met'];
     for (const m of list) {
@@ -58,10 +53,14 @@ export default function Matching({ assessmentMode = false }: { assessmentMode?: 
       else { cur.count++; if (order.indexOf(m.eligibility) < order.indexOf(cur.best)) cur.best = m.eligibility; }
     }
     return Array.from(map.entries()).map(([code, v]) => ({ code, ...v }));
-  }, [list]);
-  const originCode = assessment.data?.studentSnapshot?.country_of_residence ?? 'KE';
-  const routes: Route[] = countries.slice(0, 14).map((c) => ({ countryCode: c.code, country: c.country, count: c.count, bestEligibility: c.best, x: COORDS[c.code]?.x ?? 300, y: COORDS[c.code]?.y ?? 120 }));
-  const origin = { code: originCode, x: COORDS[originCode]?.x ?? 250, y: COORDS[originCode]?.y ?? 155 };
+  }, [assessmentMode, totals.data, list]);
+  const routes: Route[] = useMemo(() => countries.map((c) => ({ countryCode: c.code, country: c.country, count: c.count, bestEligibility: c.best })), [countries]);
+  // No recorded residence means no starting point: never assume one.
+  const origin = assessmentMode ? countryCodeOf(assessment.data?.studentSnapshot?.country_of_residence) : null;
+
+  const available = assessmentMode || search ? filtered.length : country ? countries.find((c) => c.code === country)?.count ?? 0 : (totals.data ?? []).reduce((n, c) => n + Number(c.programs), 0);
+  const heading = !assessmentMode && search ? 'Search results' : `${available.toLocaleString()} programs`;
+  const shortened = filtered.length > 60 || (!assessmentMode && filtered.length === 60);
 
   if (assessmentMode && matches.isLoading) return <Loading rows={5} />;
   if (assessmentMode && matches.isError) return <ErrorBox message={(matches.error as Error).message} />;
@@ -71,58 +70,56 @@ export default function Matching({ assessmentMode = false }: { assessmentMode?: 
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {assessmentMode && <div className="flex gap-2"><Link className="btn btn-ghost" to={`/assess/${id}`}>Back to assessment</Link></div>}
-      <div className="grid lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 space-y-4">
+      <div className={`grid gap-5 items-start ${selected ? 'xl:grid-cols-[minmax(0,1fr)_430px]' : ''}`}>
+        <div className="space-y-5 min-w-0">
           <FlightMap origin={origin} routes={routes} selectedCountry={country} onSelectCountry={setCountry} />
-          <Panel title={`Program list (${filtered.length})`} actions={<input className="input max-w-xs" placeholder="Filter by university or program…" value={search} onChange={(e) => setSearch(e.target.value)} />}>
-            {filtered.length === 0 ? <Empty title="No programs match the current filters." /> : (
-              <table className="ledger">
-                <thead><tr><th>University</th><th>Program</th><th>Country</th><th>Level</th><th>Fee</th><th>Eligibility</th><th>Preference</th><th></th></tr></thead>
+          <Panel title={heading} actions={<span className="with-icon max-w-xs"><Search size={15} aria-hidden="true" /><input className="input" aria-label="Filter programs" placeholder="University or program" value={search} onChange={(e) => setSearch(e.target.value)} /></span>}>
+            <div className="flex flex-wrap gap-2 mb-3" role="group" aria-label="Filter by country">
+              {countries.map((c) => <button key={c.code} className="btn btn-ghost" aria-pressed={country === c.code} onClick={() => setCountry(country === c.code ? null : c.code)}>{c.country} <span className="font-normal">{c.count.toLocaleString()}</span></button>)}
+            </div>
+            {explorer.isLoading ? <Loading rows={6} /> : explorer.isError ? <ErrorBox message={(explorer.error as Error).message} /> : filtered.length === 0 ? <Empty title="No programs match the current filters." /> : (
+              <Table>
+                <thead><tr><th>Program</th><th>Country</th><th>Level</th><th>Fee</th><th>Eligibility</th><th>Preference</th><th></th></tr></thead>
                 <tbody>
                   {filtered.slice(0, 60).map((m) => (
-                    <tr key={m.misProgramId} onClick={() => setSelected(m)} style={{ cursor: 'pointer', background: selected?.misProgramId === m.misProgramId ? 'var(--surface-sunk)' : undefined }}>
-                      <td>{m.universityName}</td><td>{m.programName}</td><td>{m.country ?? 'Missing'}</td><td>{m.studyLevel ?? 'Missing'}</td>
+                    <tr key={m.misProgramId} onClick={() => setSelected(m)} aria-selected={selected?.misProgramId === m.misProgramId} style={{ cursor: 'pointer' }}>
+                      <td style={{ minWidth: 220 }}><button className="row-link">{m.programName}</button><div className="text-xs muted">{m.universityName}</div></td><td>{m.country ?? 'Missing'}</td><td>{m.studyLevel ?? 'Missing'}</td>
                       <td>{m.tuitionFee != null ? `${m.tuitionCurrency ?? ''} ${m.tuitionFee.toLocaleString()} ${m.tuitionPeriod ?? ''}` : 'Missing'}</td>
-                      <td>{ELIGIBILITY_LABEL[m.eligibility]}</td><td>{m.preferenceScore ?? '—'}</td>
-                      <td><button className="btn btn-ghost" onClick={(e) => { e.stopPropagation(); toggleCompare(m); }}>{compare.find((x) => x.misProgramId === m.misProgramId) ? 'Remove' : 'Compare'}</button></td>
+                      <td><EligibilityBadge value={m.eligibility} /></td><td>{m.preferenceScore ?? <span className="muted">Not scored</span>}</td>
+                      <td><button className="btn btn-ghost" aria-pressed={Boolean(compare.find((x) => x.misProgramId === m.misProgramId))} onClick={(e) => { e.stopPropagation(); toggleCompare(m); }}>{compare.find((x) => x.misProgramId === m.misProgramId) ? 'Comparing' : 'Compare'}</button></td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             )}
+            {shortened && <p className="text-xs muted mt-3">Showing the first 60. Filter by country or name to narrow the list.</p>}
             {assessmentMode && filtered.length === 0 && <div className="mt-2 text-xs muted">No matches yet. Run matching from the assessment workspace.</div>}
           </Panel>
         </div>
-        <div className="space-y-4">
-          <Panel title="Country filter">
-            <div className="flex flex-wrap gap-1">
-              {countries.map((c) => <button key={c.code} className="btn btn-ghost" onClick={() => setCountry(country === c.code ? null : c.code)} style={{ borderColor: country === c.code ? 'var(--action)' : undefined }}>{c.country} ({c.count})</button>)}
-              {country && <button className="btn btn-secondary" onClick={() => setCountry(null)}>Clear</button>}
-            </div>
-          </Panel>
-          {selected && (
-            <Panel title="Requirement Ledger">
-              <div className="text-sm font-semibold">{selected.universityName} — {selected.programName}</div>
-              <div className="text-xs muted mb-2">{selected.country ?? 'Country missing'} · {ELIGIBILITY_LABEL[selected.eligibility]} · partnership: {selected.partnershipStatus ?? 'not recorded'} · MIS {selected.misUniversityId}/{selected.misProgramId}</div>
+        {selected && (
+          <div className="xl:sticky xl:top-5 xl:max-h-[calc(100dvh-40px)] xl:overflow-y-auto">
+            <Panel title="Requirements" actions={<button className="icon-btn -mr-2" onClick={() => setSelected(null)} aria-label="Close requirements"><X size={16} /></button>}>
+              <h3 style={{ fontSize: 17 }}>{selected.programName}</h3><div className="mb-3">{selected.universityName}</div><EligibilityBadge value={selected.eligibility} />
+              <div className="text-xs muted mt-3 mb-4">{selected.country ?? 'Country missing'} · partnership: {selected.partnershipStatus ?? 'not recorded'} · MIS {selected.misUniversityId}/{selected.misProgramId}</div>
               {selected.requirements.length === 0 ? <Empty title="No verified requirements recorded. Manual assessment required." /> : <RequirementLedger results={selected.requirements} preferenceBreakdown={selected.preferenceBreakdown} preferenceScore={selected.preferenceScore} />}
               {selected.sourceUrls.length > 0 && <div className="text-xs mt-2">Sources: {selected.sourceUrls.map((u, i) => <a key={i} href={u} target="_blank" rel="noreferrer" className="mr-2">[{i + 1}]</a>)}</div>}
               <div className="text-xs muted mt-1">Requirement verified: {selected.requirementVerifiedAt ? new Date(selected.requirementVerifiedAt).toLocaleDateString() : 'not verified'} · MIS synced: {selected.misSyncedAt ? new Date(selected.misSyncedAt).toLocaleDateString() : 'unknown'}</div>
             </Panel>
-          )}
-        </div>
+          </div>
+        )}
       </div>
       {compare.length > 0 && (
         <Panel title={`Compare programs (${compare.length} of 4)`}>
-          <table className="ledger">
-            <thead><tr><th>Field</th>{compare.map((m) => <th key={m.misProgramId}>{m.universityName} — {m.programName}</th>)}</tr></thead>
+          <Table>
+            <thead><tr><th>Field</th>{compare.map((m) => <th key={m.misProgramId}>{m.programName}<div className="font-normal">{m.universityName}</div></th>)}</tr></thead>
             <tbody>
               {(['country', 'studyLevel', 'tuitionFee', 'eligibility', 'preferenceScore'] as const).map((k) => (
-                <tr key={k}><td>{k}</td>{compare.map((m) => <td key={m.misProgramId}>{k === 'eligibility' ? ELIGIBILITY_LABEL[m.eligibility] : String((m as any)[k] ?? 'Missing')}</td>)}</tr>
+                <tr key={k}><td className="muted">{{ country: 'Country', studyLevel: 'Study level', tuitionFee: 'Tuition fee', eligibility: 'Eligibility', preferenceScore: 'Preference match' }[k]}</td>{compare.map((m) => <td key={m.misProgramId}>{k === 'eligibility' ? ELIGIBILITY_LABEL[m.eligibility] : String((m as any)[k] ?? 'Missing')}</td>)}</tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </Panel>
       )}
     </div>
