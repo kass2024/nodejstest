@@ -125,6 +125,8 @@ paths:
     patch: { summary: Update stage, preferences, comments or status, responses: { '200': { description: OK } } }
   /api/v1/assessments/{id}/process:
     post: { summary: Build academic profile, GPA, progression, gaps and English (deterministic), responses: { '200': { description: OK } } }
+  /api/v1/assessments/{id}/analyse:
+    post: { summary: Read documents, build profile, match programs, explain recommendations and write summary, responses: { '200': { description: OK } } }
   /api/v1/assessments/{id}/verify:
     post: { summary: Verify the academic profile, responses: { '200': { description: OK } } }
   /api/v1/assessments/{id}/review:

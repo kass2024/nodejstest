@@ -63,6 +63,15 @@ export default function AssessmentWorkspace({ mode }: { mode: 'new' | 'workspace
   const verifyProfile = () => run('Verifying profile', () => api(`/assessments/${id}/verify`, { method: 'POST' }));
   const runMatch = () => run('Matching programs', () => api(`/assessments/${id}/match-programs`, { method: 'POST', json: {} }));
   const runScholarships = () => run('Matching scholarships', () => api(`/assessments/${id}/match-scholarships`, { method: 'POST' }));
+  const analyseAndPropose = async () => {
+    setBusy('Analysing documents and proposing programs'); setError('');
+    try {
+      await api(`/assessments/${id}/analyse`, { method: 'POST', json: {} });
+      refresh();
+      navigate(`/assess/${id}/results`);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Analysis failed'); }
+    finally { setBusy(''); }
+  };
   const genReport = () => run('Generating report', () => api(`/assessments/${id}/generate-report`, { method: 'POST' }));
   const approve = () => run('Approving report', () => api(`/assessments/${id}/report/approve`, { method: 'POST' }));
   const downloadPdf = async () => {
@@ -157,6 +166,10 @@ export default function AssessmentWorkspace({ mode }: { mode: 'new' | 'workspace
               <input type="file" className="hidden" multiple accept=".pdf,.jpg,.jpeg,.png,.docx" onChange={(e) => { for (const f of Array.from(e.target.files ?? [])) upload(f); e.target.value = ''; }} />
               <span>Drop or choose documents — PDF, JPG, PNG, DOCX. Files are stored privately and scanned.</span>
             </label>
+            <div className="mb-3 flex flex-wrap items-center gap-3">
+              <button className="btn" onClick={analyseAndPropose} disabled={!!busy || docs.length === 0}>Analyse &amp; propose programs</button>
+              <span className="text-xs muted">Reads the uploaded documents, builds the academic profile, evaluates every program in the MIS and explains what to study.</span>
+            </div>
             {docs.length === 0 ? <Empty title="No documents yet. Upload transcripts, certificates or English test results." /> : (
               <table className="ledger">
                 <thead><tr><th>Document</th><th>Detected type</th><th>Status</th><th>Stage</th><th></th></tr></thead>
@@ -179,9 +192,9 @@ export default function AssessmentWorkspace({ mode }: { mode: 'new' | 'workspace
             <p className="text-sm">Check what the AI extracted against the original documents. Checks what the document says, not whether it is genuine.</p>
           </Panel>
 
-          <Panel title="7–9. Academic assessment and matching" actions={<div className="flex gap-2"><button className="btn" onClick={processAssessment} disabled={!!busy}>Calculate profile</button><button className="btn btn-secondary" onClick={verifyProfile} disabled={!!busy}>Verify profile</button><button className="btn btn-secondary" onClick={runMatch} disabled={!!busy}>Match programs</button><button className="btn btn-secondary" onClick={runScholarships} disabled={!!busy}>Match scholarships</button></div>}>
+          <Panel title="7–9. Academic assessment and matching" actions={<div className="flex gap-2"><button className="btn btn-secondary" onClick={processAssessment} disabled={!!busy}>Calculate profile</button><button className="btn btn-secondary" onClick={verifyProfile} disabled={!!busy}>Verify profile</button><button className="btn btn-secondary" onClick={runMatch} disabled={!!busy}>Match programs</button><button className="btn btn-secondary" onClick={runScholarships} disabled={!!busy}>Match scholarships</button></div>}>
             <ProfileSummary a={a} />
-            {ms.length > 0 && <div className="mt-3 text-sm">{ms.length} program matches. <Link to={`/assess/${id}/match`}>Open matching</Link></div>}
+            {ms.length > 0 && <div className="mt-3 text-sm">{ms.length} program matches. <Link to={`/assess/${id}/results`}>See what to study</Link> · <Link to={`/assess/${id}/match`}>Open matching</Link></div>}
             {scholarships.data && scholarships.data.length > 0 && <div className="mt-1 text-sm">{scholarships.data.length} scholarship matches. <Link to="/match/scholarships">Open scholarship finder</Link></div>}
           </Panel>
 
@@ -297,8 +310,9 @@ function VerifyWorkspace({ id, docs, busy, onCorrect }: { id: string; docs: Docu
 function ResultsDossier({ a, ms, scholarships }: { a: Assessment; ms: MatchResult[]; scholarships: any[] }) {
   const prof = a.academicProfile;
   const courses = (a.gpaResult?.inputs ?? []).map((c: any) => ({ title: c.title, mark: c.mark, credits: c.credits, letterGrade: c.letterGrade, failed: c.passed === false, repeated: c.repeated }));
-  const [section, setSection] = useState('summary');
-  const sections = [['summary', 'Summary'], ['qualifications', 'Qualifications'], ['grades', 'Grades and GPA'], ['progression', 'Progression'], ['timeline', 'Timeline'], ['english', 'English'], ['matches', 'Programs'], ['scholarships', 'Scholarships'], ['next', 'Next steps']];
+  const [section, setSection] = useState(ms.length ? 'proposal' : 'summary');
+  const sections = [['proposal', 'What to study'], ['summary', 'Summary'], ['qualifications', 'Qualifications'], ['grades', 'Grades and GPA'], ['progression', 'Progression'], ['timeline', 'Timeline'], ['english', 'English'], ['matches', 'All programs'], ['scholarships', 'Scholarships'], ['next', 'Next steps']];
+  const grouped = ms.reduce<Record<string, MatchResult[]>>((acc, m) => { (acc[m.eligibility] ??= []).push(m); return acc; }, {});
   return (
     <div className="grid lg:grid-cols-4 gap-4">
       <aside className="panel p-3 space-y-1 lg:sticky lg:top-4 self-start">
@@ -307,8 +321,40 @@ function ResultsDossier({ a, ms, scholarships }: { a: Assessment; ms: MatchResul
       <div className="lg:col-span-3 space-y-4">
         <Panel>
           <div className="flex items-center gap-4"><Plume feathers={plumeFromAssessment({ ...a, documentsCount: 1, matchesCount: ms.length })} size={96} /><div><h2>{a.studentSnapshot?.full_name}</h2><div className="text-xs muted">Assessment {a.reference} · MIS {a.studentSnapshot?.reference_number ?? a.misStudentId} · {a.status}</div></div></div>
-          <p className="mt-3 text-sm">{a.summary || 'Plain-language summary has not been written yet.'}</p>
+          <p className="mt-3 text-sm whitespace-pre-line">{a.summary || 'Plain-language summary has not been written yet. Use “Analyse & propose programs” in the workspace.'}</p>
         </Panel>
+        {section === 'proposal' && (
+          <Panel title="What to study — recommended programs">
+            {ms.length === 0 ? <Empty title="No recommendations yet. Upload documents and use “Analyse & propose programs”." action={<Link className="btn" to={`/assess/${a.id}`}>Open workspace</Link>} /> : (
+              <>
+                <div className="text-xs muted mb-3">Ordered by eligibility first, then preference match. A preference score is not an admission probability. Mandatory requirements always come first in the ledger.</div>
+                {(['meets_verified_requirements', 'potentially_eligible', 'conditionally_eligible', 'insufficient_information', 'requirements_not_met', 'manual_assessment_required'] as const).map((key) => {
+                  const list = grouped[key] ?? [];
+                  if (!list.length) return null;
+                  return (
+                    <div key={key} className="mb-4">
+                      <h3 className="mb-1">{ELIGIBILITY_LABEL[key]} <span className="text-xs muted">({list.length})</span></h3>
+                      {list.slice(0, 10).map((m) => (
+                        <div key={m.misProgramId} className="py-2 border-b border-[var(--line)]">
+                          <div className="flex items-start justify-between gap-3">
+                            <div>
+                              <div className="font-semibold text-sm">{m.universityName} — {m.programName}</div>
+                              <div className="text-xs muted">{m.country ?? 'Country missing'} · {m.studyLevel ?? 'Level missing'} · preference {m.preferenceScore ?? 'not scored'} · MIS {m.misUniversityId}/{m.misProgramId}</div>
+                            </div>
+                            <EvidenceBadge state={m.eligibility === 'meets_verified_requirements' ? 'verified' : m.eligibility === 'requirements_not_met' ? 'conflict' : m.eligibility === 'insufficient_information' || m.eligibility === 'manual_assessment_required' ? 'missing' : 'ai_read'} label={ELIGIBILITY_LABEL[m.eligibility]} />
+                          </div>
+                          {m.explanation && <p className="text-sm mt-1">{m.explanation}</p>}
+                          {m.missingInformation.length > 0 && <div className="text-xs mt-1" style={{ color: 'var(--missing)' }}>Missing: {m.missingInformation.join(', ')}</div>}
+                          <div className="mt-1"><Link className="text-xs" to={`/assess/${a.id}/match`}>Open requirement ledger</Link></div>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })}
+              </>
+            )}
+          </Panel>
+        )}
         {section === 'summary' && <Panel title="Strengths and missing requirements"><ProfileSummary a={a} /><div className="text-xs muted mt-2">Every calculated figure opens to show its inputs, rule, version and source (see Grades and GPA).</div></Panel>}
         {section === 'qualifications' && <Panel title="Qualifications">{(prof?.highestLevel ? [prof.highestLevel] : []).map((q: string) => <div key={q} className="font-document">{q}</div>)}{!prof?.highestLevel && <Empty title="No qualification extracted. Upload and verify documents." />}</Panel>}
         {section === 'grades' && <Panel title="Grade Ribbon and GPA">{courses.length > 0 ? <GradeRibbon courses={courses} scaleMax={a.gpaResult?.gpaScaleMax ?? 100} /> : <Empty title="No courses extracted." />}<div className="mt-3"><ProfileSummary a={a} /></div></Panel>}

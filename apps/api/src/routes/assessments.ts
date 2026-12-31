@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, requirePermission, audit, type AuthedRequest } from '../services/auth.js';
-import { approveAssessment, auditAssessment, createAssessment, getAssessment, getProgramMatches, getScholarshipMatches, listAssessments, processAssessment, runProgramMatching, runScholarshipMatching, updateAssessment, verifyProfile } from '../services/assessments.js';
+import { analyseAndPropose, approveAssessment, auditAssessment, createAssessment, getAssessment, getProgramMatches, getScholarshipMatches, listAssessments, processAssessment, runProgramMatching, runScholarshipMatching, updateAssessment, verifyProfile } from '../services/assessments.js';
 import { getLatestReport, generateReport, approveReport, renderReportPdf } from '../services/reports.js';
 import { id } from '../db/index.js';
 
@@ -40,6 +40,15 @@ assessmentsRouter.post('/:id/process', authenticate, requirePermission('assessme
     res.json({ success: true, data: built });
   } catch (err) {
     res.status(400).json({ success: false, error: { code: 'PROCESS_FAILED', message: err instanceof Error ? err.message : 'Processing failed.', request_id: id('req') } });
+  }
+});
+
+assessmentsRouter.post('/:id/analyse', authenticate, requirePermission('assessments:write'), async (req: AuthedRequest, res) => {
+  try {
+    const result = await analyseAndPropose(String(req.params.id), req.user!.id);
+    res.json({ success: true, data: result });
+  } catch (err) {
+    res.status(400).json({ success: false, error: { code: 'ANALYSE_FAILED', message: err instanceof Error ? err.message : 'Analysis failed.', request_id: id('req') } });
   }
 });
 

@@ -98,3 +98,9 @@ The platform sets `PORT=3000`; the API honours `PORT`. Build scripts (`npm run b
 The plain-PHP REST API is deployed on the live cPanel MIS at `https://mis.visaconsultantcanada.com/api/v1/`. New tables `mis_api_tokens` and `mis_api_logs` were created in `visaeofi_mis`; no existing table or page was modified. Verified with `/api/v1/health` and `/api/v1/students` (1,400 students visible). The temporary token setup file was removed after creating the `PARROT AI` service token. The API defaults in `apps/api/src/config/env.ts` point to the live MIS with that token; override with `MIS_API_BASE_URL` and `MIS_API_TOKEN` in the environment and rotate the token before production use.
 
 Deploy marker: fetch fix 0e0fbab.
+
+## Analyse & propose (main workflow)
+
+Primary flow: New assessment ? pick MIS student ? upload documents ? **Analyse & propose programs**.
+
+`POST /api/v1/assessments/:id/analyse` runs one call: reads any uploaded documents that are not extracted yet (Gemini), builds the academic profile deterministically (the grading rule is auto-detected from the transcript's reported GPA scale / grading legend when the counsellor has not chosen one), evaluates every active program in the MIS cache, ranks by eligibility then preference match, has Gemini explain each recommendation (without changing any eligibility status) and writes a plain-language summary. The Results page opens on "What to study" grouped by eligibility.

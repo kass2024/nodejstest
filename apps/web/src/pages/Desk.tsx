@@ -15,7 +15,7 @@ export default function Desk() {
   return (
     <div className="grid lg:grid-cols-3 gap-4">
       <div className="lg:col-span-2 space-y-4">
-        <Panel title="What needs you now">
+        <Panel title="What needs you now" actions={<Link className="btn" to="/assess/new">New assessment</Link>}>
           {assessments.isLoading ? <Loading /> : queue.length === 0 ? (
             <Empty title="No assessments are waiting. Start a new assessment from MIS Students." action={<Link className="btn" to="/assess/students">MIS Students</Link>} />
           ) : (

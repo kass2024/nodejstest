@@ -1,7 +1,9 @@
-import { computeGpa, evaluateProgression, computeGaps, evaluateEnglish, GRADING_RULES, matchPrograms, matchScholarships, type GradingRule, type StudentAcademicProfile, type EnrichedProgram, type TimelineEntry, type CourseInput } from '@parrot/core';
+import { computeGpa, evaluateProgression, computeGaps, evaluateEnglish, GRADING_RULES, matchPrograms, matchScholarships, PROMPTS, type GradingRule, type StudentAcademicProfile, type EnrichedProgram, type TimelineEntry, type CourseInput } from '@parrot/core';
 import type { Eligibility, MatchResult, Requirement } from '@parrot/shared';
+import { z } from 'zod';
 import { all, id, insert, nowIso, one, run, update } from '../db/index.js';
 import { cacheStudent, MisApiClient } from '../integrations/mis/mis-client.js';
+import { getAiProvider, logUsage } from './ai.js';
 import type { MisStudent } from '@parrot/shared';
 
 export function gradingRules(): GradingRule[] {
@@ -93,6 +95,28 @@ function latestExtraction(docId: string): Record<string, unknown> | null {
   return safeJson(row.extraction, {});
 }
 
+function autoDetectRuleId(reportedGpaScale: number | null, gradingLegend: string | null, institutionCountry: string | null): string | null {
+  const country = (institutionCountry ?? '').toLowerCase();
+  const legend = (gradingLegend ?? '').toLowerCase();
+  const scale = reportedGpaScale ?? (/(\d+(?:\.\d+)?)\s*0?\s*scale/.exec(legend)?.[1] ? Number(/(\d+(?:\.\d+)?)\s*0?\s*scale/.exec(legend)?.[1]) : null);
+  if (legend.includes('first class') || legend.includes('second class')) return 'uk-class';
+  if (legend.includes('percentage') || legend.includes('%')) return 'ke-8-4-4';
+  if (scale === 4) {
+    if (country.includes('ghana')) return 'gh-4';
+    if (country.includes('united states') || country.includes('usa')) return 'us-4';
+    return 'ca-4';
+  }
+  if (scale === 5) {
+    if (country.includes('uganda')) return 'ug-5';
+    if (country.includes('tanzania')) return 'tz-5';
+    return 'ng-5';
+  }
+  if (scale === 10) return 'in-10';
+  if (scale === 20) return 'rw-20';
+  if (scale === 7) return 'tz-5';
+  return null;
+}
+
 export function buildAcademicProfile(assessmentId: string): { profile: StudentAcademicProfile; gpaResult: ReturnType<typeof computeGpa>; progression: ReturnType<typeof evaluateProgression>; gaps: ReturnType<typeof computeGaps>; englishResult: ReturnType<typeof evaluateEnglish>; qualifications: unknown[]; courses: CourseInput[]; timeline: TimelineEntry[] } {
   const assessment = getAssessment(assessmentId);
   if (!assessment) throw new Error('Assessment not found');
@@ -104,6 +128,8 @@ export function buildAcademicProfile(assessmentId: string): { profile: StudentAc
   let english: StudentAcademicProfile['english'] = null;
   let reportedGpa: number | null = null;
   let reportedGpaScale: number | null = null;
+  let gradingLegend: string | null = null;
+  let institutionCountry: string | null = null;
   let highestLevel: string | null = null;
   let workMonths: number | null = null;
   let workStart: string | null = null;
@@ -131,6 +157,8 @@ export function buildAcademicProfile(assessmentId: string): { profile: StudentAc
     }
     if (ext.reported_gpa != null) reportedGpa = Number(ext.reported_gpa);
     if (ext.reported_gpa_scale != null) reportedGpaScale = Number(ext.reported_gpa_scale);
+    if (ext.grading_legend) gradingLegend = String(ext.grading_legend);
+    if (inst?.country) institutionCountry = String(inst.country);
     if (ext.test_type || ext.overall_score != null) {
       english = { testType: (ext.test_type as string) ?? null, overall: ext.overall_score != null ? Number(ext.overall_score) : null, components: (ext.components as Record<string, number>) ?? {}, expiryDate: (ext.expiry_date as string) ?? null };
       if (ext.test_date) timeline.push({ type: 'language_test', label: String(ext.test_type ?? 'English test'), start: String(ext.test_date), end: null, documented: true });
@@ -141,7 +169,8 @@ export function buildAcademicProfile(assessmentId: string): { profile: StudentAc
     }
   }
 
-  const ruleId = (prefs.gradingRuleId as string) || (assessment.academicProfile as Record<string, unknown> | null)?.gradingRuleId as string | undefined || null;
+  const explicitRuleId = (prefs.gradingRuleId as string) || (assessment.academicProfile as Record<string, unknown> | null)?.gradingRuleId as string | undefined || null;
+  const ruleId = explicitRuleId ?? autoDetectRuleId(reportedGpaScale, gradingLegend, institutionCountry);
   const rule = gradingRules().find((r) => r.id === ruleId) ?? null;
   const gpaResult = computeGpa(courses, rule);
   const gpa = gpaResult.gpa ?? reportedGpa;
@@ -221,6 +250,11 @@ export function getEnrichedPrograms(filters: { country?: string; level?: string;
   }));
 }
 
+const ELIG_ORDER: Record<string, number> = {
+  meets_verified_requirements: 0, potentially_eligible: 1, conditionally_eligible: 2,
+  insufficient_information: 3, requirements_not_met: 4, manual_assessment_required: 5,
+};
+
 export function runProgramMatching(assessmentId: string, userId: string, options: { country?: string; level?: string; field?: string; universityId?: string; partnershipPolicy?: 'none' | 'prefer_partners'; maxResults?: number } = {}) {
   const assessment = getAssessment(assessmentId);
   if (!assessment) throw new Error('Assessment not found');
@@ -235,9 +269,162 @@ export function runProgramMatching(assessmentId: string, userId: string, options
   return matches;
 }
 
+const explanationSchema = z.object({
+  explanations: z.array(z.object({ mis_program_id: z.string(), explanation: z.string() })),
+});
+
+/** Ask Gemini to explain the finished matches. Never changes eligibility or scores. */
+export async function explainMatches(assessment: ReturnType<typeof getAssessment>, matches: MatchResult[]): Promise<boolean> {
+  if (!assessment || !matches.length) return false;
+  const supplied = matches.slice(0, 15);
+  const suppliedIds = new Set(supplied.map((m) => m.misProgramId));
+  const profile = assessment.academicProfile as Record<string, unknown> | null;
+  const context = {
+    student: {
+      highestQualification: profile?.highestLevel ?? null,
+      gpa: profile?.gpa ?? null,
+      gpaScale: profile?.gpaScaleMax ?? null,
+      percentage: profile?.percentage ?? null,
+      english: profile?.english ?? null,
+      preferredCountries: profile?.preferredCountries ?? [],
+      targetLevel: (assessment.preferences as Record<string, unknown>)?.targetLevel ?? null,
+    },
+    programs: supplied.map((m) => ({
+      mis_program_id: m.misProgramId,
+      university: m.universityName,
+      program: m.programName,
+      country: m.country ?? null,
+      level: m.studyLevel ?? null,
+      tuition: m.tuitionFee,
+      eligibility: m.eligibility,
+      preference_score: m.preferenceScore,
+      missing_information: m.missingInformation,
+      unmet_or_unknown_requirements: m.requirements.filter((r) => r.met !== true).map((r) => ({ label: r.requirement.label, mandatory: r.requirement.mandatory, met: r.met })),
+    })),
+  };
+  try {
+    const provider = getAiProvider();
+    const prompt = `${PROMPTS.recommendationExplanation.build()}
+
+Student profile and evaluated programs (JSON):
+${JSON.stringify(context)}
+
+For each supplied program, write 1-2 plain English sentences for a counsellor explaining why it is or is not a good recommendation for this student, based only on the supplied facts. Refer to the program by the university and program names supplied (keep the mis_program_id in the JSON field only). Say "does not yet have enough verified information" instead of raw status codes. If information is missing, name what is missing. Do not change any eligibility status.`;
+    const { data, usage } = await provider.generateJson({ task: 'explain_recommendations', prompt, schema: explanationSchema, modelTier: 'flash', promptVersion: PROMPTS.recommendationExplanation.version });
+    logUsage(usage, assessment.id);
+    const map = new Map(data.explanations.map((e) => [e.mis_program_id, e.explanation]));
+    for (const m of matches) {
+      const text = map.get(m.misProgramId);
+      if (!text || !suppliedIds.has(m.misProgramId)) continue;
+      m.explanation = text;
+      const row = one<Record<string, unknown>>('SELECT id FROM program_matches WHERE assessment_id = ? AND mis_program_id = ?', assessment.id, m.misProgramId);
+      if (row) update('program_matches', String(row.id), { explanation: text, match_data: JSON.stringify(m) });
+    }
+    return true;
+  } catch (err) {
+    console.error('[explainMatches]', err instanceof Error ? err.message : err);
+    return false;
+  }
+}
+
+const analysisSchema = z.object({
+  summary: z.string(),
+  strengths: z.array(z.string()).nullish().transform((v) => v ?? []),
+  gaps: z.array(z.string()).nullish().transform((v) => v ?? []),
+  unresolved_questions: z.array(z.string()).nullish().transform((v) => v ?? []),
+});
+
+/** Generate a plain-language summary of the verified profile for the counsellor. */
+async function generateSummary(assessmentId: string): Promise<string | null> {
+  const assessment = getAssessment(assessmentId);
+  if (!assessment) return null;
+  const matches = getProgramMatches(assessmentId);
+  const profile = assessment.academicProfile as Record<string, unknown> | null;
+  try {
+    const provider = getAiProvider();
+    const prompt = `${PROMPTS.academicInterpretation.build()}
+
+Verified facts (JSON):
+${JSON.stringify({
+      student: assessment.studentSnapshot,
+      highestQualification: profile?.highestLevel ?? null,
+      gpa: profile?.gpa ?? null,
+      gpaScale: profile?.gpaScaleMax ?? null,
+      percentage: profile?.percentage ?? null,
+      english: profile?.english ?? null,
+      progression: assessment.progression,
+      gaps: assessment.gaps,
+      topPrograms: matches.slice(0, 8).map((m) => ({ university: m.universityName, program: m.programName, country: m.country, eligibility: m.eligibility, missing: m.missingInformation })),
+    })}
+
+Write a short plain-English summary (3-5 sentences) of this student's profile and what they could study, for a counsellor. Mention missing information where relevant. Do not calculate or change any status and do not invent data.`;
+    const { data, usage } = await provider.generateJson({ task: 'academic_interpretation', prompt, schema: analysisSchema, modelTier: 'flash', promptVersion: PROMPTS.academicInterpretation.version });
+    logUsage(usage, assessmentId);
+    const parts = [data.summary];
+    if (data.strengths.length) parts.push('Strengths: ' + data.strengths.join('; '));
+    if (data.gaps.length) parts.push('Gaps: ' + data.gaps.join('; '));
+    if (data.unresolved_questions.length) parts.push('Needs attention: ' + data.unresolved_questions.join('; '));
+    const text = parts.join('\n');
+    update('assessments', assessmentId, { summary: text, updated_at: nowIso() });
+    return text;
+  } catch (err) {
+    console.error('[generateSummary]', err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+/**
+ * One-step "Analyse & propose":
+ * 1. Read any uploaded documents that are not extracted yet.
+ * 2. Build the academic profile deterministically (GPA rule auto-detected if not set).
+ * 3. Evaluate programs in the MIS cache and rank them.
+ * 4. Ask Gemini to explain the recommendations and write a summary.
+ */
+export async function analyseAndPropose(assessmentId: string, userId: string): Promise<{ assessment: unknown; matches: MatchResult[]; documentsProcessed: number; explained: boolean; summary: string | null }> {
+  const assessment = getAssessment(assessmentId);
+  if (!assessment) throw new Error('Assessment not found');
+  const docs = all<Record<string, unknown>>('SELECT * FROM documents WHERE assessment_id = ?', assessmentId);
+  let processed = 0;
+  for (const d of docs) {
+    if (d.status === 'uploaded' || d.status === 'failed') {
+      try {
+        const { processDocument } = await import('./documents.js');
+        await processDocument(String(d.id), assessmentId, undefined);
+        processed++;
+      } catch (err) {
+        console.error('[analyse] document failed', d.id, err instanceof Error ? err.message : err);
+      }
+    }
+  }
+  const built = buildAcademicProfile(assessmentId);
+  processAssessment(assessmentId, userId);
+
+  const prefs = assessment.preferences as Record<string, unknown>;
+  const countries = (prefs.countries as string[]) ?? [];
+  const countryFilter = countries.length === 1 ? countries[0] : undefined;
+  let matches = runProgramMatching(assessmentId, userId, { country: countryFilter, maxResults: 50 });
+  if (matches.length === 0 && countryFilter) {
+    matches = runProgramMatching(assessmentId, userId, { maxResults: 50 });
+  }
+  const latest = getAssessment(assessmentId);
+  const explained = await explainMatches(latest, matches);
+  const summary = await generateSummary(assessmentId);
+  auditAssessment(assessmentId, userId, 'analyse_and_propose', { processed, matches: matches.length, explained, gpa: built.profile.gpa, ruleId: built.profile.gradingRuleId });
+  return { assessment: getAssessment(assessmentId), matches: getProgramMatches(assessmentId), documentsProcessed: processed, explained, summary };
+}
+
 export function getProgramMatches(assessmentId: string): MatchResult[] {
-  const rows = all<Record<string, unknown>>('SELECT * FROM program_matches WHERE assessment_id = ? ORDER BY preference_score DESC', assessmentId);
-  return rows.map((r) => safeJson<MatchResult>(r.match_data, {} as MatchResult));
+  const rows = all<Record<string, unknown>>('SELECT * FROM program_matches WHERE assessment_id = ?', assessmentId);
+  const matches = rows.map((r) => {
+    const m = safeJson<MatchResult>(r.match_data, {} as MatchResult);
+    if (!m.explanation && r.explanation) m.explanation = String(r.explanation);
+    return m;
+  });
+  return matches.sort((a, b) => {
+    const ea = ELIG_ORDER[a.eligibility] ?? 9; const eb = ELIG_ORDER[b.eligibility] ?? 9;
+    if (ea !== eb) return ea - eb;
+    return (b.preferenceScore ?? 0) - (a.preferenceScore ?? 0);
+  });
 }
 
 export function runScholarshipMatching(assessmentId: string, userId: string) {
