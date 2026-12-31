@@ -92,3 +92,7 @@ The schema (`apps/api/src/db/schema.sqlite`) is idempotent and applied on startu
 The BF16 deployment platform (uniconnectadvisor.com) generates its own Docker Compose stack (MariaDB + Node API + Nginx web) and imports any `*.sql` file it finds into MariaDB. PARROT AI's schema is SQLite, so it is stored as `apps/api/src/db/schema.sqlite` (not `.sql`) and created automatically at runtime by `node:sqlite`; the platform's generated MariaDB container is simply unused.
 
 The platform sets `PORT=3000`; the API honours `PORT`. Build scripts (`npm run build`) compile shared, core, API and web. Environment variables must be set in the BF16 panel: `GEMINI_API_KEY`, `MIS_API_BASE_URL`, `MIS_API_TOKEN`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `APP_URL`, `API_URL`, `CORS_ALLOWED_ORIGINS`. Do not set `NODE_TLS_REJECT_UNAUTHORIZED=0` in production.
+
+## Live MIS API (deployed 2026-12-31)
+
+The plain-PHP REST API is deployed on the live cPanel MIS at `https://mis.visaconsultantcanada.com/api/v1/`. New tables `mis_api_tokens` and `mis_api_logs` were created in `visaeofi_mis`; no existing table or page was modified. Verified with `/api/v1/health` and `/api/v1/students` (1,400 students visible). The temporary token setup file was removed after creating the `PARROT AI` service token. The API defaults in `apps/api/src/config/env.ts` point to the live MIS with that token; override with `MIS_API_BASE_URL` and `MIS_API_TOKEN` in the environment and rotate the token before production use.

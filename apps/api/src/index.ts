@@ -1,9 +1,11 @@
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { getDb } from './db/index.js';
+import { bootstrap } from './db/bootstrap.js';
 import { runSync } from './integrations/mis/mis-sync.service.js';
 
 getDb();
+bootstrap().catch((err) => console.error('[bootstrap]', err instanceof Error ? err.message : err));
 const app = createApp();
 const server = app.listen(env.port, () => {
   console.log(`PARROT AI API listening on http://localhost:${env.port}`);
