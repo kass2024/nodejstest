@@ -1,37 +1,24 @@
-# nodejstest
+# PARROT AI
 
-Pure Node.js (Express + built-in SQLite) full-stack test app for BF16 AI deployment. No PHP.
+Global Student Assessment System. Intelligent Academic Assessment. Global Education Opportunities.
 
-## Features
+Standalone application (React + Express) that reads students, universities, programs and scholarships from the existing PHP MIS through its REST API, extracts academic documents with Gemini, calculates verified GPA with approved grading rules, matches students to programs and produces human-approved assessment reports.
 
-- Node.js backend (`server.js`, `src/`) using Express and built-in `node:sqlite`
-- Static frontend served by Node (`public/index.html`, `app.js`, `style.css`)
-- SQL migrations in `migrations/` applied automatically on startup (or via `npm run migrate`)
-- Login page with session cookies (`scrypt` password hashing, SQLite session store)
-- Health check at `GET /health`
+## Quick start
 
-## Default credentials (seeded by migration `001_create_users.sql`)
-
-- Email: `admin@example.com`
-- Password: `Admin@12345`
-
-## Run locally
-
-```bash
+```powershell
 npm install
-npm run migrate
-npm start
-# open http://localhost:3000
+npm run build -w packages/shared
+npm run build -w packages/core
+npm run seed -w apps/api
+npm run dev -w apps/api
+npm run dev -w apps/web     # http://localhost:5173
 ```
 
-Environment variables:
+Demo accounts: `admin@parrot.ai`, `counsellor@parrot.ai`, `reviewer@parrot.ai` — password `Parrot@2026`.
 
-- `PORT` - server port (default `3000`)
-- `DB_PATH` - SQLite file path (default `data/app.db`)
+See `docs/DEPLOYMENT.md` for local setup, production Docker, the PHP MIS API and live deployment steps. Architecture decisions are in `docs/DECISIONS.md`, design tokens in `docs/DESIGN_SYSTEM.md`, and progress in `DEVELOPMENT_PROGRESS.md`.
 
-## Docker
+## Design gallery
 
-```bash
-docker build -t nodejstest .
-docker run -p 3000:3000 nodejstest
-```
+Open `http://localhost:5173/design` (development route) to see tokens and the six signature components: Plume, Evidence Thread, Flight Map, Academic Timeline, Requirement Ledger and Grade Ribbon.

@@ -1,4 +1,24 @@
-node_modules
-npm-debug.log
+# Dependencies
+node_modules/
+
+# Builds
+apps/*/dist/
+packages/*/dist/
+
+# Environment
 .env
-data
+.env.local
+.env.*.local
+
+# Local data and storage
+apps/api/data/
+storage/
+*.db
+*.db-shm
+*.db-wal
+
+# Logs and temp
+*.log
+.DS_Store
+Thumbs.db
+tests/e2e/.auth/

@@ -1,16 +1,27 @@
 {
-  "name": "nodejs-test",
+  "name": "parrot-ai",
   "version": "1.0.0",
-  "description": "Pure Node.js test app (Express + SQLite) for BF16 AI deployment",
-  "main": "server.js",
+  "private": true,
+  "description": "PARROT AI — Global Student Assessment System",
+  "workspaces": [
+    "apps/api",
+    "apps/web",
+    "packages/shared",
+    "packages/core"
+  ],
   "scripts": {
-    "start": "node server.js",
-    "migrate": "node scripts/migrate.js"
+    "dev": "concurrently -n api,web -c cyan,magenta \"npm run dev -w apps/api\" \"npm run dev -w apps/web\"",
+    "dev:api": "npm run dev -w apps/api",
+    "dev:web": "npm run dev -w apps/web",
+    "build": "npm run build -w packages/shared && npm run build -w packages/core && npm run build -w apps/api && npm run build -w apps/web",
+    "start": "npm run start -w apps/api",
+    "test": "npm run test -w packages/core && npm run test -w apps/api",
+    "seed": "npm run seed -w apps/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
   },
   "engines": {
     "node": ">=22.5"
-  },
-  "dependencies": {
-    "express": "^4.21.2"
   }
 }

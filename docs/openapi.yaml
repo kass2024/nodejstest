@@ -1,0 +1,188 @@
+openapi: 3.0.3
+info:
+  title: PARROT AI API
+  version: 1.0.0
+  description: REST API for PARROT AI — Global Student Assessment System. All endpoints under /api/v1 return { success, data, meta? } or { success:false, error:{ code, message, request_id } }.
+servers:
+  - url: http://localhost:4000
+  - url: https://ai.yourdomain.com
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      security: []
+      summary: Liveness check
+      responses: { '200': { description: OK } }
+  /ready:
+    get:
+      security: []
+      summary: Readiness check
+      responses: { '200': { description: Ready } }
+  /api/v1/auth/login:
+    post:
+      security: []
+      summary: Sign in with email and password
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties: { email: { type: string }, password: { type: string } }
+      responses: { '200': { description: User and access token; refresh token set as HttpOnly cookie } }
+  /api/v1/auth/logout:
+    post: { summary: Sign out and revoke refresh token, responses: { '200': { description: OK } } }
+  /api/v1/auth/refresh:
+    post: { summary: Rotate refresh token and issue a new access token, responses: { '200': { description: OK } } }
+  /api/v1/auth/forgot-password:
+    post: { summary: Prepare a password reset token, responses: { '200': { description: OK } } }
+  /api/v1/auth/reset-password:
+    post: { summary: Reset password with a valid token, responses: { '200': { description: OK } } }
+  /api/v1/auth/me:
+    get: { summary: Current user and permissions, responses: { '200': { description: OK } } }
+  /api/v1/admin/users:
+    get: { summary: List users, responses: { '200': { description: OK } } }
+    post: { summary: Create user, responses: { '201': { description: Created } } }
+  /api/v1/admin/users/{id}:
+    patch: { summary: Update user, parameters: [{ in: path, name: id, required: true, schema: { type: string } }], responses: { '200': { description: OK } } }
+  /api/v1/admin/users/{id}/revoke-sessions:
+    post: { summary: Revoke all sessions for a user, parameters: [{ in: path, name: id, required: true, schema: { type: string } }], responses: { '200': { description: OK } } }
+  /api/v1/mis/students:
+    get:
+      summary: Search MIS students (cache first, MIS fallback)
+      parameters:
+        - { in: query, name: search, schema: { type: string } }
+        - { in: query, name: limit, schema: { type: integer, default: 20 } }
+        - { in: query, name: refresh, schema: { type: string } }
+      responses: { '200': { description: Student list } }
+  /api/v1/mis/students/{id}:
+    get: { summary: Get MIS student, parameters: [{ in: path, name: id, required: true, schema: { type: string } }], responses: { '200': { description: Student } } }
+  /api/v1/mis/universities:
+    get: { summary: List cached MIS universities, responses: { '200': { description: OK } } }
+  /api/v1/mis/universities/{id}:
+    get: { summary: Get cached university, responses: { '200': { description: OK } } }
+  /api/v1/mis/universities/{id}/programs:
+    get: { summary: Programs at a university, responses: { '200': { description: OK } } }
+  /api/v1/mis/programs:
+    get: { summary: List cached MIS programs (search, country, level, universityId, limit), responses: { '200': { description: OK } } }
+  /api/v1/mis/programs/{id}:
+    get: { summary: Get cached program, responses: { '200': { description: OK } } }
+  /api/v1/mis/programs/{id}/requirements:
+    get: { summary: Verified requirement enrichment for a program, responses: { '200': { description: OK } } }
+  /api/v1/mis/programs/{id}/intakes:
+    get: { summary: Program intakes (empty when not maintained in MIS), responses: { '200': { description: OK } } }
+  /api/v1/mis/scholarships:
+    get: { summary: Cached MIS scholarships, responses: { '200': { description: OK } } }
+  /api/v1/admin/mis/status:
+    get: { summary: MIS connection, counts, jobs and logs, responses: { '200': { description: OK } } }
+  /api/v1/admin/mis/test-connection:
+    post: { summary: Test MIS connectivity, responses: { '200': { description: OK } } }
+  /api/v1/admin/mis/sync:
+    post:
+      summary: Run synchronization (full | incremental | universities | programs)
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { type: { type: string, enum: [full, incremental, universities, programs] } } }
+      responses: { '200': { description: Sync job result } }
+  /api/v1/admin/mis/sync-jobs:
+    get: { summary: List sync jobs, responses: { '200': { description: OK } } }
+  /api/v1/admin/mis/sync-jobs/{id}:
+    get: { summary: Sync job detail, responses: { '200': { description: OK } } }
+  /api/v1/admin/mis/sync-logs:
+    get: { summary: Sync logs, responses: { '200': { description: OK } } }
+  /api/v1/documents/upload:
+    post:
+      summary: Upload a document to an assessment (multipart file + assessmentId)
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties: { assessmentId: { type: string }, file: { type: string, format: binary } }
+      responses: { '201': { description: Document created } }
+  /api/v1/documents/{id}:
+    get: { summary: Document with extractions and corrections, responses: { '200': { description: OK } } }
+    delete: { summary: Delete document and stored file, responses: { '200': { description: OK } } }
+  /api/v1/documents/{id}/process:
+    post: { summary: Classify and extract the document with Gemini, responses: { '200': { description: Extraction } } }
+  /api/v1/documents/{id}/extraction:
+    patch:
+      summary: Record a field correction (original AI value kept in audit)
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [fieldPath, correctedValue], properties: { fieldPath: { type: string }, correctedValue: {} } }
+      responses: { '200': { description: Corrections } }
+  /api/v1/documents/{id}/verify:
+    post: { summary: Mark document verified, responses: { '200': { description: OK } } }
+  /api/v1/assessments:
+    get: { summary: List assessments, responses: { '200': { description: OK } } }
+    post: { summary: Create assessment for an MIS student, responses: { '201': { description: Created } } }
+  /api/v1/assessments/{id}:
+    get: { summary: Get assessment, responses: { '200': { description: OK } } }
+    patch: { summary: Update stage, preferences, comments or status, responses: { '200': { description: OK } } }
+  /api/v1/assessments/{id}/process:
+    post: { summary: Build academic profile, GPA, progression, gaps and English (deterministic), responses: { '200': { description: OK } } }
+  /api/v1/assessments/{id}/verify:
+    post: { summary: Verify the academic profile, responses: { '200': { description: OK } } }
+  /api/v1/assessments/{id}/review:
+    post: { summary: Move assessment to in review, responses: { '200': { description: OK } } }
+  /api/v1/assessments/{id}/approve:
+    post: { summary: Approve assessment (requires verified profile), responses: { '200': { description: OK } } }
+  /api/v1/assessments/{id}/match-programs:
+    post: { summary: Run program matching against cached active programs, responses: { '200': { description: Matches } } }
+  /api/v1/assessments/{id}/program-matches:
+    get: { summary: Stored program matches, responses: { '200': { description: OK } } }
+  /api/v1/assessments/{id}/match-scholarships:
+    post: { summary: Run scholarship matching, responses: { '200': { description: OK } } }
+  /api/v1/assessments/{id}/scholarship-matches:
+    get: { summary: Stored scholarship matches, responses: { '200': { description: OK } } }
+  /api/v1/assessments/{id}/generate-report:
+    post: { summary: Generate an immutable report snapshot, responses: { '200': { description: OK } } }
+  /api/v1/assessments/{id}/report:
+    get: { summary: Latest report with snapshot, responses: { '200': { description: OK } } }
+  /api/v1/assessments/{id}/report/pdf:
+    get: { summary: Latest report as PDF, responses: { '200': { description: PDF } } }
+  /api/v1/assessments/{id}/report/approve:
+    post: { summary: Approve the latest report, responses: { '200': { description: OK } } }
+  /api/v1/admin/grading-rules:
+    get: { summary: List grading rules, responses: { '200': { description: OK } } }
+    post: { summary: Create grading rule, responses: { '201': { description: Created } } }
+  /api/v1/admin/grading-rules/{id}:
+    patch: { summary: Update grading rule, responses: { '200': { description: OK } } }
+  /api/v1/admin/grading-rules/{id}/approve:
+    post: { summary: Approve grading rule, responses: { '200': { description: OK } } }
+  /api/v1/admin/program-enrichments:
+    get: { summary: List program requirement enrichments, responses: { '200': { description: OK } } }
+    post: { summary: Save enrichment (versioned), responses: { '200': { description: OK } } }
+  /api/v1/admin/program-enrichments/{id}:
+    patch: { summary: Update enrichment, responses: { '200': { description: OK } } }
+  /api/v1/admin/program-enrichments/{id}/verify:
+    post: { summary: Verify enrichment, responses: { '200': { description: OK } } }
+  /api/v1/admin/analytics:
+    get: { summary: Operational analytics, responses: { '200': { description: OK } } }
+  /api/v1/admin/ai-usage:
+    get: { summary: AI usage and estimated cost, responses: { '200': { description: OK } } }
+  /api/v1/admin/audit-logs:
+    get: { summary: Audit log, responses: { '200': { description: OK } } }
+  /api/v1/admin/settings:
+    get: { summary: System settings, responses: { '200': { description: OK } } }
+    patch: { summary: Update settings, responses: { '200': { description: OK } } }
+  /api/v1/knowledge:
+    get: { summary: List knowledge sources, responses: { '200': { description: OK } } }
+  /api/v1/knowledge/import:
+    post: { summary: Import knowledge source, responses: { '201': { description: Created } } }
+  /api/v1/knowledge/{id}/verify:
+    post: { summary: Verify and approve knowledge source, responses: { '200': { description: OK } } }
+  /api/v1/knowledge/search:
+    get: { summary: Search approved knowledge, responses: { '200': { description: OK } } }
+  /api/v1/events:
+    get: { summary: Server-Sent Events stream for job progress, responses: { '200': { description: text/event-stream } } }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

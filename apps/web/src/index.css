@@ -1,0 +1,120 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --ground: #E9EDEF;
+  --surface: #FBFCFC;
+  --surface-sunk: #DDE3E6;
+  --line: #C3CCD1;
+  --ink: #10233F;
+  --ink-muted: #4C5C70;
+  --action: #173A6B;
+  --verified: #0B6B4F;
+  --verified-tint: #D9F0E7;
+  --ai-read: #7C580C;
+  --ai-read-tint: #F6EBCB;
+  --conflict: #B3261E;
+  --conflict-tint: #F8DDDA;
+  --missing: #58636E;
+  --missing-tint: #E3E8EB;
+  --radius-field: 2px;
+  --radius-dialog: 6px;
+  --density: 1;
+}
+
+[data-theme='dark'] {
+  --ground: #0B1626;
+  --surface: #122036;
+  --surface-sunk: #08111E;
+  --line: #2A3B55;
+  --ink: #E6ECF2;
+  --ink-muted: #9FB0C3;
+  --action: #8FB6EE;
+  --verified: #4CC79B;
+  --verified-tint: #123A30;
+  --ai-read: #E3B656;
+  --ai-read-tint: #3A2F14;
+  --conflict: #FF8A7E;
+  --conflict-tint: #4A1D1A;
+  --missing: #8695A6;
+  --missing-tint: #1E2A3A;
+}
+
+[data-density='compact'] { --density: 0.8; }
+
+html, body, #root { height: 100%; }
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font-family: Archivo, system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+
+.font-document { font-family: 'Source Serif 4', Georgia, serif; }
+
+/* Evidence language: never colour alone. */
+.state-verified { color: var(--verified); border-color: var(--verified); }
+.state-verified-bg { background: var(--verified-tint); }
+.state-ai { color: var(--ai-read); border-color: var(--ai-read); border-style: dashed; }
+.state-ai-bg { background: var(--ai-read-tint); }
+.state-conflict { color: var(--conflict); border-color: var(--conflict); border-style: double; border-width: 3px; }
+.state-conflict-bg { background: var(--conflict-tint); }
+.state-missing { color: var(--missing); border-color: var(--missing); border-style: dotted; }
+.state-missing-bg { background: repeating-linear-gradient(45deg, var(--missing-tint), var(--missing-tint) 4px, transparent 4px, transparent 8px); }
+.state-stale { opacity: 0.65; }
+
+.engraved {
+  background-image: repeating-linear-gradient(45deg, rgba(255,255,255,0.10) 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(-45deg, rgba(255,255,255,0.06) 0 1px, transparent 1px 11px);
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+}
+
+.btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: calc(7px * var(--density)) 12px;
+  border-radius: var(--radius-field);
+  border: 1px solid var(--action);
+  background: var(--action); color: var(--surface);
+  font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.btn:hover { filter: brightness(1.1); }
+.btn:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+.btn-secondary { background: transparent; color: var(--action); }
+.btn-ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.input, .select, .textarea {
+  width: 100%; padding: calc(7px * var(--density)) 9px;
+  border: 1px solid var(--line); border-radius: var(--radius-field);
+  background: var(--surface); color: var(--ink); font-size: 13px;
+}
+.input:focus, .select:focus, .textarea:focus { outline: 2px solid var(--action); outline-offset: 0; border-color: var(--action); }
+
+table.ledger { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.ledger th { text-align: left; font-weight: 600; color: var(--ink-muted); background: var(--surface-sunk); padding: 7px 10px; border-bottom: 1px solid var(--line); }
+table.ledger td { padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.ledger tr:hover td { background: var(--ground); }
+
+a { color: var(--action); }
+h1, h2, h3 { margin: 0; font-weight: 600; }
+h1 { font-size: 26px; letter-spacing: -0.01em; }
+h2 { font-size: 20px; }
+h3 { font-size: 16px; }
+
+.small { font-size: 12px; color: var(--ink-muted); }
+.muted { color: var(--ink-muted); }
+.mono { font-variant-numeric: tabular-nums; }
+
+.hatch { background: repeating-linear-gradient(45deg, var(--missing-tint), var(--missing-tint) 4px, transparent 4px, transparent 8px); }
+
+/* Scrollbars */
+* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }

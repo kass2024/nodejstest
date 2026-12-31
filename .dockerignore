@@ -1,5 +1,9 @@
 node_modules
-npm-debug.log
-.git
+**/dist
+**/.git
 .env
-data
+apps/api/data
+storage
+*.log
+tests/fixtures/generated-report.pdf
+.cursor-sandbox-cache
