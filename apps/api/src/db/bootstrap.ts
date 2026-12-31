@@ -9,7 +9,7 @@ export function ensureBaseSeed(): void {
     insert('organizations', { id: 'default', name: env.appName, action_color: '#173A6B', created_at: nowIso() });
   }
   const users = [
-    { email: 'admin@parrot.ai', name: 'Parrot Administrator', role: 'super_admin', password: 'Parrot@2026' },
+    { email: 'infos@uniconnectadvisor.com', name: 'Parrot Administrator', role: 'super_admin', password: 'Petero@1981' },
     { email: 'counsellor@parrot.ai', name: 'Demo Counsellor', role: 'education_counsellor', password: 'Parrot@2026' },
     { email: 'reviewer@parrot.ai', name: 'Demo Reviewer', role: 'academic_reviewer', password: 'Parrot@2026' },
   ];

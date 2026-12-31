@@ -17,8 +17,8 @@ const SIGNIN_FEATHERS: FeatherState[] = [
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('admin@parrot.ai');
-  const [password, setPassword] = useState('Parrot@2026');
+  const [email, setEmail] = useState('infos@uniconnectadvisor.com');
+  const [password, setPassword] = useState('Petero@1981');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 

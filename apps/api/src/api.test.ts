@@ -23,7 +23,7 @@ describe('api', () => {
   });
 
   it('logs in and returns a token', async () => {
-    const res = await request(app).post('/api/v1/auth/login').send({ email: 'admin@parrot.ai', password: 'Parrot@2026' });
+    const res = await request(app).post('/api/v1/auth/login').send({ email: 'infos@uniconnectadvisor.com', password: 'Petero@1981' });
     expect(res.status).toBe(200);
     token = res.body.data.accessToken;
     expect(token).toBeTruthy();
