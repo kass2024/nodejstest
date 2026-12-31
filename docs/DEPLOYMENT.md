@@ -67,7 +67,7 @@ For local backup stop the API or copy `apps/api/data/parrot.db*` and `storage/` 
 
 ### Migrations
 
-The schema (`apps/api/src/db/schema.sql`) is idempotent and applied on startup. New statements are added with `CREATE TABLE IF NOT EXISTS` / `ALTER TABLE` guards; keep changes additive.
+The schema (`apps/api/src/db/schema.sqlite`) is idempotent and applied on startup. New statements are added with `CREATE TABLE IF NOT EXISTS` / `ALTER TABLE` guards; keep changes additive.
 
 ## Live deployment steps (when authorised)
 
@@ -86,3 +86,9 @@ The schema (`apps/api/src/db/schema.sql`) is idempotent and applied on startup. 
 - No Playwright/axe tooling on the build machine.
 - Scholarship matching uses MIS scholarship records with empty requirement sets until enrichments are added.
 - CSRF token not implemented (SameSite=Lax + bearer tokens).
+
+## BF16 deploy platform notes
+
+The BF16 deployment platform (uniconnectadvisor.com) generates its own Docker Compose stack (MariaDB + Node API + Nginx web) and imports any `*.sql` file it finds into MariaDB. PARROT AI's schema is SQLite, so it is stored as `apps/api/src/db/schema.sqlite` (not `.sql`) and created automatically at runtime by `node:sqlite`; the platform's generated MariaDB container is simply unused.
+
+The platform sets `PORT=3000`; the API honours `PORT`. Build scripts (`npm run build`) compile shared, core, API and web. Environment variables must be set in the BF16 panel: `GEMINI_API_KEY`, `MIS_API_BASE_URL`, `MIS_API_TOKEN`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `APP_URL`, `API_URL`, `CORS_ALLOWED_ORIGINS`. Do not set `NODE_TLS_REJECT_UNAUTHORIZED=0` in production.

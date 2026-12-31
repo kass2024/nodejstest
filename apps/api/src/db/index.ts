@@ -13,7 +13,7 @@ export function getDb(): DatabaseSync {
   const dir = path.dirname(DB_PATH);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   db = new DatabaseSync(DB_PATH);
-  const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
+  const schema = fs.readFileSync(path.join(__dirname, 'schema.sqlite'), 'utf8');
   db.exec(schema);
   return db;
 }

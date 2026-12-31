@@ -54,7 +54,7 @@ Not run: Playwright/axe/visual regression, Docker compose build (Docker not inst
 - `package.json`, `.env`, `.env.example`, `AGENTS.md`, `README.md`, `.gitignore`, `.dockerignore`, `docker-compose.yml`, `docker-compose.production.yml`
 - `packages/shared`: `src/index.ts`, `package.json`, `tsconfig.json`
 - `packages/core`: `src/academic.ts`, `src/matching.ts`, `src/prompts.ts`, `src/gemini.ts`, `src/index.ts`, `src/core.test.ts`
-- `apps/api`: `src/app.ts`, `src/index.ts`, `src/api.test.ts`, `src/config/env.ts`, `src/db/{index.ts,schema.sql,seed.ts}`, `src/integrations/mis/{mis-client.ts,mis-sync.service.ts}`, `src/services/{auth.ts,ai.ts,documents.ts,assessments.ts,reports.ts}`, `src/routes/{auth.ts,mis.ts,documents.ts,assessments.ts,admin.ts}`, `Dockerfile`, `scripts/copy-assets.mjs`
+- `apps/api`: `src/app.ts`, `src/index.ts`, `src/api.test.ts`, `src/config/env.ts`, `src/db/{index.ts,schema.sqlite,seed.ts}`, `src/integrations/mis/{mis-client.ts,mis-sync.service.ts}`, `src/services/{auth.ts,ai.ts,documents.ts,assessments.ts,reports.ts}`, `src/routes/{auth.ts,mis.ts,documents.ts,assessments.ts,admin.ts}`, `Dockerfile`, `scripts/copy-assets.mjs`
 - `apps/web`: `index.html`, `vite.config.ts`, `tailwind.config.js`, `postcss.config.js`, `Dockerfile`, `src/main.tsx`, `src/index.css`, `src/app/App.tsx`, `src/lib/{api.ts,types.ts,auth.tsx}`, `src/components/{Plume.tsx,EvidenceThread.tsx,FlightMap.tsx,Timeline.tsx,RequirementLedger.tsx,GradeRibbon.tsx,ui.tsx}`, `src/pages/{Login,Desk,Students,Assessments,AssessmentWorkspace,Documents,Profiles,Matching,Scholarships,Countries,Explorer,Reports,Govern,Design}.tsx`
 - `integrations/php-mis-api/reference-implementation/{index.php,.htaccess}` and `documentation/README.md`
 - `infrastructure/nginx/nginx.conf`
@@ -69,7 +69,7 @@ Not run: Playwright/axe/visual regression, Docker compose build (Docker not inst
 
 ## Database changes (PARROT AI)
 
-SQLite `apps/api/data/parrot.db`, schema in `apps/api/src/db/schema.sql`: organizations, users, refresh_tokens, audit_logs, mis_connections, mis_sync_jobs, mis_sync_logs, mis university/program/student/requirement/scholarship caches, grading_rules, assessments, assessment_audit_logs, documents, document_extractions, document_corrections, academic_profiles, program_matches, scholarship_matches, knowledge_sources, ai_usage_logs, assessment_reports, system_settings, scholarship_enrichments.
+SQLite `apps/api/data/parrot.db`, schema in `apps/api/src/db/schema.sqlite`: organizations, users, refresh_tokens, audit_logs, mis_connections, mis_sync_jobs, mis_sync_logs, mis university/program/student/requirement/scholarship caches, grading_rules, assessments, assessment_audit_logs, documents, document_extractions, document_corrections, academic_profiles, program_matches, scholarship_matches, knowledge_sources, ai_usage_logs, assessment_reports, system_settings, scholarship_enrichments.
 
 Seeded: 3 users, 10 grading rules, 7 settings, 10 sample requirement enrichments, 3 knowledge entries, MIS catalogue.
 

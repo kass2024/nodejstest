@@ -4,7 +4,7 @@ Status date: 2026-12-31.
 
 ## D1. Storage: `node:sqlite` locally instead of PostgreSQL/Prisma
 
-The build machine has no Docker, PostgreSQL or Redis. To deliver a working local application quickly, the API uses Node's built-in SQLite (`node:sqlite`) with a plain SQL schema (`apps/api/src/db/schema.sql`) and a repository layer (`apps/api/src/db/index.ts`). All queries are isolated there, so a PostgreSQL/Prisma migration changes only that layer. pgvector retrieval is replaced by keyword search plus optional stored Gemini embeddings (`knowledge_sources.embedding`).
+The build machine has no Docker, PostgreSQL or Redis. To deliver a working local application quickly, the API uses Node's built-in SQLite (`node:sqlite`) with a plain SQL schema (`apps/api/src/db/schema.sqlite`) and a repository layer (`apps/api/src/db/index.ts`). All queries are isolated there, so a PostgreSQL/Prisma migration changes only that layer. pgvector retrieval is replaced by keyword search plus optional stored Gemini embeddings (`knowledge_sources.embedding`).
 
 ## D2. Background jobs: in-process instead of Redis/BullMQ
 
